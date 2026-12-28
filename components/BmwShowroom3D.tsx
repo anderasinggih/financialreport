@@ -5,47 +5,16 @@ import { AnimatePresence, motion } from "motion/react"
 import { APPLE_EASE, APPLE_EXIT_EASE } from "@/components/MotionPrimitives"
 import { cn } from "cn"
 
-function createGlowTexture(innerHex: string, midHex: string) {
-  const size = 256
-  const canvas = document.createElement("canvas")
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return null
-
-  const c = size / 2
-  const grad = ctx.createRadialGradient(c, c, 0, c, c, c)
-  grad.addColorStop(0, innerHex)
-  grad.addColorStop(0.18, midHex)
-  grad.addColorStop(0.5, "rgba(0,0,0,0.08)")
-  grad.addColorStop(1, "rgba(0,0,0,0)")
-  ctx.fillStyle = grad
-  ctx.fillRect(0, 0, size, size)
-
-  // Subtle horizontal anamorphic headlight streak for "silau" camera flare
-  ctx.globalCompositeOperation = "lighter"
-  const streak = ctx.createLinearGradient(0, c, size, c)
-  streak.addColorStop(0, "rgba(0,0,0,0)")
-  streak.addColorStop(0.35, midHex)
-  streak.addColorStop(0.5, innerHex)
-  streak.addColorStop(0.65, midHex)
-  streak.addColorStop(1, "rgba(0,0,0,0)")
-  ctx.fillStyle = streak
-  ctx.fillRect(0, c - 3, size, 6)
-
-  return canvas
-}
-
 interface LightMatEntry {
   mat: import("three").MeshStandardMaterial
-  kind: "head" | "brake" | "accent" | "screen" | "flash"
+  kind: "head" | "brake" | "screen" | "flash"
   origColor: import("three").Color
   origEmissive: import("three").Color
   origIntensity: number
 }
 
 export function BmwShowroom3D({
-  isDark = false,
+  isDark = true,
   modelUrl = "/models/2018_bmw_m5_f90.glb",
   mode = "car",
   spinning = true,
@@ -89,60 +58,48 @@ export function BmwShowroom3D({
 
     async function init() {
       try {
-        const [
-          THREE,
-          { GLTFLoader },
-          { OrbitControls },
-          { RoomEnvironment },
-          { EffectComposer },
-          { RenderPass },
-          { UnrealBloomPass },
-          { OutputPass },
-        ] = await Promise.all([
-          import("three"),
-          import("three/examples/jsm/loaders/GLTFLoader.js"),
-          import("three/examples/jsm/controls/OrbitControls.js"),
-          import("three/examples/jsm/environments/RoomEnvironment.js"),
-          import("three/examples/jsm/postprocessing/EffectComposer.js"),
-          import("three/examples/jsm/postprocessing/RenderPass.js"),
-          import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
-          import("three/examples/jsm/postprocessing/OutputPass.js"),
-        ])
+        const [THREE, { GLTFLoader }, { OrbitControls }, { RoomEnvironment }] =
+          await Promise.all([
+            import("three"),
+            import("three/examples/jsm/loaders/GLTFLoader.js"),
+            import("three/examples/jsm/controls/OrbitControls.js"),
+            import("three/examples/jsm/environments/RoomEnvironment.js"),
+          ])
 
         if (disposed || !container) return
 
         const width = Math.max(container.clientWidth, 320)
         const height = Math.max(container.clientHeight, 320)
 
+        // Seamless dark studio atmosphere (floor melts smoothly into background)
+        const bgHex = 0x070709
         const scene = new THREE.Scene()
-        if (isDark) {
-          scene.background = new THREE.Color(0x0a0a0a)
-        }
+        scene.background = new THREE.Color(bgHex)
+        scene.fog = new THREE.FogExp2(bgHex, isCar ? 0.045 : 0.065)
 
         const camera = new THREE.PerspectiveCamera(
-          isCar ? 35 : 32,
+          isCar ? 34 : 32,
           width / height,
           0.1,
           100
         )
         const startPos = isCar
-          ? new THREE.Vector3(7.6, 2.55, 8.2)
-          : new THREE.Vector3(3.6, 2.1, 5.8)
+          ? new THREE.Vector3(7.4, 2.3, 7.6)
+          : new THREE.Vector3(3.6, 2.0, 5.6)
         const heroPos = isCar
-          ? new THREE.Vector3(5.1, 1.62, 5.75)
-          : new THREE.Vector3(2.15, 1.52, 4.35)
+          ? new THREE.Vector3(4.95, 1.55, 5.25)
+          : new THREE.Vector3(2.15, 1.5, 4.35)
         camera.position.copy(startPos)
 
         const renderer = new THREE.WebGLRenderer({
           antialias: true,
-          alpha: !isDark,
           powerPreference: "high-performance",
         })
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
         renderer.setSize(width, height)
         renderer.outputColorSpace = THREE.SRGBColorSpace
         renderer.toneMapping = THREE.ACESFilmicToneMapping
-        renderer.toneMappingExposure = isDark ? (isCar ? 1.0 : 1.06) : 1.02
+        renderer.toneMappingExposure = isCar ? 0.96 : 1.05
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFSoftShadowMap
         renderer.domElement.style.width = "100%"
@@ -150,54 +107,24 @@ export function BmwShowroom3D({
         renderer.domElement.style.display = "block"
         container.appendChild(renderer.domElement)
 
-        // Selective HDR Bloom composer for Dark Mode car showroom
-        let composer: import("three/examples/jsm/postprocessing/EffectComposer.js").EffectComposer | null =
-          null
-        let bloomPass: import("three/examples/jsm/postprocessing/UnrealBloomPass.js").UnrealBloomPass | null =
-          null
-        if (isDark) {
-          composer = new EffectComposer(renderer)
-          composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-          composer.setSize(width, height)
-          composer.addPass(new RenderPass(scene, camera))
-          bloomPass = new UnrealBloomPass(
-            new THREE.Vector2(width, height),
-            isCar ? 0.9 : 0.42,
-            0.55,
-            isCar ? 0.92 : 1.08
-          )
-          composer.addPass(bloomPass)
-          composer.addPass(new OutputPass())
-        }
-
         const pmrem = new THREE.PMREMGenerator(renderer)
         const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
         scene.environment = envTex
-        scene.environmentIntensity = isDark
-          ? isCar
-            ? 0.48
-            : 0.78
-          : isCar
-          ? 0.68
-          : 0.85
+        scene.environmentIntensity = isCar ? 0.42 : 0.78
 
-        // Soft studio lighting
-        const hemi = new THREE.HemisphereLight(
-          0xf8fafc,
-          isDark ? 0x111113 : 0xd4d4d8,
-          isDark ? (isCar ? 0.4 : 0.55) : 0.65
-        )
+        // Restrained overhead + rim studio lighting (no harsh glare)
+        const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x09090b, isCar ? 0.32 : 0.55)
         scene.add(hemi)
 
         const overheadSpot = new THREE.SpotLight(
           0xffffff,
-          isDark ? (isCar ? 55 : 40) : 48,
+          isCar ? 18 : 28,
           24,
-          Math.PI / 4.2,
+          Math.PI / 5,
           0.95,
-          1.4
+          1.5
         )
-        overheadSpot.position.set(1.5, 9.5, 2.5)
+        overheadSpot.position.set(0.8, 9.5, 1.2)
         overheadSpot.castShadow = true
         overheadSpot.shadow.mapSize.set(1024, 1024)
         overheadSpot.shadow.camera.near = 2
@@ -205,46 +132,38 @@ export function BmwShowroom3D({
         overheadSpot.shadow.bias = -0.0005
         scene.add(overheadSpot)
 
-        const keyLight = new THREE.DirectionalLight(
-          0xffffff,
-          isDark ? (isCar ? 1.0 : 1.2) : 0.95
-        )
-        keyLight.position.set(5.5, 4.5, 6.5)
+        const keyLight = new THREE.DirectionalLight(0xffffff, isCar ? 0.65 : 1.1)
+        keyLight.position.set(5.5, 4.2, 6.0)
         scene.add(keyLight)
 
-        const rimLight = new THREE.DirectionalLight(
-          0xe2e8f0,
-          isDark ? (isCar ? 0.85 : 1.15) : 0.5
-        )
-        rimLight.position.set(-6.0, 3.0, -5.5)
+        const rimLight = new THREE.DirectionalLight(0xcbd5e1, isCar ? 0.58 : 0.95)
+        rimLight.position.set(-5.5, 2.8, -5.0)
         scene.add(rimLight)
 
-        // Floor plane + calibrated turntable ring
-        const floorGeo = new THREE.CircleGeometry(12, 96)
-        const floorMat = isDark
-          ? new THREE.MeshStandardMaterial({
-              color: 0x0b0b0d,
-              roughness: 0.42,
-              metalness: 0.22,
-            })
-          : new THREE.ShadowMaterial({ opacity: 0.18 })
+        // Seamless dark floor (blends invisibly with FogExp2, catches soft light & shadow)
+        const floorGeo = new THREE.PlaneGeometry(90, 90)
+        const floorMat = new THREE.MeshStandardMaterial({
+          color: 0x050507,
+          roughness: 0.76,
+          metalness: 0.12,
+        })
         const floorMesh = new THREE.Mesh(floorGeo, floorMat)
         floorMesh.rotation.x = -Math.PI / 2
         floorMesh.position.y = 0
         floorMesh.receiveShadow = true
         scene.add(floorMesh)
 
-        const ringRadius = isCar ? 2.96 : 1.38
-        const ringGeo = new THREE.RingGeometry(ringRadius, ringRadius + 0.022, 128)
+        const ringRadius = isCar ? 2.95 : 1.38
+        const ringGeo = new THREE.RingGeometry(ringRadius, ringRadius + 0.016, 128)
         const ringMat = new THREE.MeshBasicMaterial({
-          color: isDark ? 0xffffff : 0x18181b,
+          color: 0xffffff,
           transparent: true,
-          opacity: isDark ? 0.16 : 0.11,
+          opacity: 0.12,
           side: THREE.DoubleSide,
         })
         const ring = new THREE.Mesh(ringGeo, ringMat)
         ring.rotation.x = -Math.PI / 2
-        ring.position.y = 0.004
+        ring.position.y = 0.003
         scene.add(ring)
 
         const controls = new OrbitControls(camera, renderer.domElement)
@@ -256,7 +175,7 @@ export function BmwShowroom3D({
         controls.minPolarAngle = isCar ? Math.PI * 0.18 : Math.PI * 0.2
         controls.maxPolarAngle = isCar ? Math.PI * 0.48 : Math.PI * 0.58
         controls.autoRotate = spinningRef.current
-        controls.autoRotateSpeed = isCar ? 0.85 : 1.15
+        controls.autoRotateSpeed = isCar ? 0.8 : 1.1
 
         let userInteracting = false
         let introStartMs: number | null = null
@@ -287,9 +206,10 @@ export function BmwShowroom3D({
 
         const lightEntries: LightMatEntry[] = []
         const seenMaterials = new Set<string>()
-        const flareSprites: import("three").Sprite[] = []
+        const volumetricCones: import("three").Mesh[] = []
         const beamLights: (import("three").SpotLight | import("three").PointLight)[] = []
-        const flareTextures: import("three").Texture[] = []
+        const disposableGeos: import("three").BufferGeometry[] = []
+        const disposableMats: import("three").Material[] = []
 
         const loader = new GLTFLoader()
         loader.load(
@@ -353,31 +273,45 @@ export function BmwShowroom3D({
             scene.add(pivot)
             pivot.updateMatrixWorld(true)
 
-            const splitClusterCenters = (
+            // Determine car forward/lateral axes dynamically in world space
+            const lengthAlongZ = rawSize.z >= rawSize.x
+            const lateralAxis: "x" | "z" = lengthAlongZ ? "x" : "z"
+            const forwardAxis: "x" | "z" = lengthAlongZ ? "z" : "x"
+
+            const getMeshWorldBox = (mesh: import("three").Mesh) => {
+              mesh.geometry.computeBoundingBox()
+              const b = new THREE.Box3()
+              if (mesh.geometry.boundingBox) {
+                b.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld)
+              }
+              return b
+            }
+
+            const splitAlongLateral = (
               mesh: import("three").Mesh
             ): [import("three").Vector3, import("three").Vector3] | null => {
               const posAttr = mesh.geometry.getAttribute("position")
               if (!posAttr) return null
-              const leftSum = new THREE.Vector3()
-              const rightSum = new THREE.Vector3()
-              let leftCount = 0
-              let rightCount = 0
+              const box = getMeshWorldBox(mesh)
+              const mid = new THREE.Vector3()
+              box.getCenter(mid)
+              const aSum = new THREE.Vector3()
+              const bSum = new THREE.Vector3()
+              let aCount = 0
+              let bCount = 0
               const v = new THREE.Vector3()
               for (let i = 0; i < posAttr.count; i++) {
                 v.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld)
-                if (v.x < 0) {
-                  leftSum.add(v)
-                  leftCount++
+                if (v[lateralAxis] < mid[lateralAxis]) {
+                  aSum.add(v)
+                  aCount++
                 } else {
-                  rightSum.add(v)
-                  rightCount++
+                  bSum.add(v)
+                  bCount++
                 }
               }
-              if (!leftCount || !rightCount) return null
-              return [
-                leftSum.divideScalar(leftCount),
-                rightSum.divideScalar(rightCount),
-              ]
+              if (!aCount || !bCount) return null
+              return [aSum.divideScalar(aCount), bSum.divideScalar(bCount)]
             }
 
             let headClusters: [import("three").Vector3, import("three").Vector3] | null =
@@ -400,10 +334,10 @@ export function BmwShowroom3D({
                     matName === "BMW_M5CompetitionReward_2019LightEmissiveA_Material" &&
                     !headClusters
                   ) {
-                    headClusters = splitClusterCenters(mesh)
+                    headClusters = splitAlongLateral(mesh)
                   }
                   if (matName === "reartail" && !tailClusters) {
-                    tailClusters = splitClusterCenters(mesh)
+                    tailClusters = splitAlongLateral(mesh)
                   }
                 }
 
@@ -411,20 +345,10 @@ export function BmwShowroom3D({
 
                 let kind: LightMatEntry["kind"] | null = null
                 if (isCar) {
-                  if (
-                    matName === "BMW_M5CompetitionReward_2019LightEmissiveA_Material" ||
-                    matName === "material_95"
-                  ) {
+                  if (matName === "BMW_M5CompetitionReward_2019LightEmissiveA_Material") {
                     kind = "head"
-                  } else if (
-                    matName === "reartail" ||
-                    matName === "rearligh3" ||
-                    matName === "rearred" ||
-                    matName === "redg"
-                  ) {
+                  } else if (matName === "reartail") {
                     kind = "brake"
-                  } else if (matName === "blinkerfront") {
-                    kind = "accent"
                   }
                 } else {
                   if (matName === "COLOUR_Black_Screen") {
@@ -447,99 +371,126 @@ export function BmwShowroom3D({
               }
             })
 
-            if (isCar) {
-              const headCanvas = createGlowTexture(
-                "rgba(255,255,255,1)",
-                "rgba(215,236,255,0.85)"
-              )
-              const brakeCanvas = createGlowTexture(
-                "rgba(255,140,140,0.95)",
-                "rgba(255,20,35,0.78)"
-              )
-              const headTex = headCanvas ? new THREE.CanvasTexture(headCanvas) : null
-              const brakeTex = brakeCanvas ? new THREE.CanvasTexture(brakeCanvas) : null
-              if (headTex) flareTextures.push(headTex)
-              if (brakeTex) flareTextures.push(brakeTex)
-
-              const fallbackFront: [import("three").Vector3, import("three").Vector3] = [
-                new THREE.Vector3(-0.62, 0.68, 2.02),
-                new THREE.Vector3(0.62, 0.68, 2.02),
+            if (isCar && headClusters) {
+              const hArr = headClusters as [
+                import("three").Vector3,
+                import("three").Vector3,
               ]
-              const fallbackRear: [import("three").Vector3, import("three").Vector3] = [
-                new THREE.Vector3(-0.64, 0.84, -2.06),
-                new THREE.Vector3(0.64, 0.84, -2.06),
-              ]
+              const headAvgFwd = (hArr[0][forwardAxis] + hArr[1][forwardAxis]) / 2
+              const forwardSign = headAvgFwd >= 0 ? 1 : -1
 
-              const heads = headClusters || fallbackFront
-              const tails = tailClusters || fallbackRear
+              const forwardVec =
+                forwardAxis === "x"
+                  ? new THREE.Vector3(forwardSign, 0, 0)
+                  : new THREE.Vector3(0, 0, forwardSign)
 
-              heads.forEach((pos) => {
-                const worldPos = pos.clone().add(new THREE.Vector3(0, 0, 0.08))
-                if (headTex) {
-                  const sprite = new THREE.Sprite(
-                    new THREE.SpriteMaterial({
-                      map: headTex,
-                      color: 0xf4f9ff,
-                      transparent: true,
-                      opacity: isDark ? 0.88 : 0.68,
-                      blending: THREE.AdditiveBlending,
-                      depthWrite: false,
-                      depthTest: true,
-                    })
-                  )
-                  sprite.position.copy(worldPos)
-                  sprite.scale.set(1.25, 0.72, 1)
-                  lightRigGroup.add(sprite)
-                  flareSprites.push(sprite)
-                }
+              // Beam ray direction tilted gently downward onto dark floor
+              const rayDir = forwardVec
+                .clone()
+                .add(new THREE.Vector3(0, -0.14, 0))
+                .normalize()
+              const coneLength = 4.6
 
+              // Soft volumetric light-ray cone shader (smooth fade along length & edges)
+              const createVolumetricConeMat = () =>
+                new THREE.ShaderMaterial({
+                  transparent: true,
+                  depthWrite: false,
+                  side: THREE.DoubleSide,
+                  blending: THREE.AdditiveBlending,
+                  uniforms: {
+                    uColor: { value: new THREE.Color(0xdbeafe) },
+                    uOpacity: { value: 0.19 },
+                  },
+                  vertexShader: `
+                    varying vec2 vUv;
+                    varying vec3 vNormalView;
+                    varying vec3 vViewPos;
+                    void main() {
+                      vUv = uv;
+                      vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                      vViewPos = -mvPos.xyz;
+                      vNormalView = normalize(normalMatrix * normal);
+                      gl_Position = projectionMatrix * mvPos;
+                    }
+                  `,
+                  fragmentShader: `
+                    uniform vec3 uColor;
+                    uniform float uOpacity;
+                    varying vec2 vUv;
+                    varying vec3 vNormalView;
+                    varying vec3 vViewPos;
+                    void main() {
+                      // vUv.y = 1.0 at headlight origin -> 0.0 at far tip
+                      float axial = pow(clamp(vUv.y, 0.0, 1.0), 2.1);
+                      float nearFade = smoothstep(1.0, 0.94, vUv.y);
+                      float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewPos))), 2.2);
+                      float alpha = uOpacity * axial * (0.35 + 0.65 * nearFade) * fresnel;
+                      gl_FragColor = vec4(uColor, alpha);
+                    }
+                  `,
+                })
+
+              hArr.forEach((pos) => {
+                // Start cleanly just outside headlight lens
+                const origin = pos.clone().addScaledVector(forwardVec, 0.08)
+
+                // Smooth floor projection SpotLight
                 const beam = new THREE.SpotLight(
-                  0xeef6ff,
-                  isDark ? 36 : 18,
-                  11,
-                  Math.PI / 5.5,
-                  0.72,
-                  1.45
+                  0xe2eeff,
+                  18,
+                  10.5,
+                  Math.PI / 6.2,
+                  0.92,
+                  1.5
                 )
-                beam.position.copy(worldPos)
-                beam.target.position.set(pos.x * 1.15, 0.05, pos.z + 5.8)
+                beam.position.copy(origin)
+                beam.target.position
+                  .copy(origin)
+                  .addScaledVector(rayDir, 6.2)
+                beam.target.position.y = 0.02
                 lightRigGroup.add(beam)
                 lightRigGroup.add(beam.target)
                 beamLights.push(beam)
+
+                // Smooth volumetric light ray cone aligned from headlight along rayDir
+                const coneGeo = new THREE.CylinderGeometry(
+                  0.11,
+                  0.92,
+                  coneLength,
+                  32,
+                  1,
+                  true
+                )
+                coneGeo.translate(0, -coneLength / 2, 0)
+                const coneMat = createVolumetricConeMat()
+                const cone = new THREE.Mesh(coneGeo, coneMat)
+                cone.position.copy(origin)
+                cone.quaternion.setFromUnitVectors(
+                  new THREE.Vector3(0, -1, 0),
+                  rayDir
+                )
+                cone.renderOrder = 2
+                lightRigGroup.add(cone)
+                volumetricCones.push(cone)
+                disposableGeos.push(coneGeo)
+                disposableMats.push(coneMat)
               })
 
-              tails.forEach((pos) => {
-                const worldPos = pos.clone().add(new THREE.Vector3(0, 0, -0.07))
-                if (brakeTex) {
-                  const sprite = new THREE.Sprite(
-                    new THREE.SpriteMaterial({
-                      map: brakeTex,
-                      color: 0xff2233,
-                      transparent: true,
-                      opacity: isDark ? 0.82 : 0.58,
-                      blending: THREE.AdditiveBlending,
-                      depthWrite: false,
-                      depthTest: true,
-                    })
-                  )
-                  sprite.position.copy(worldPos)
-                  sprite.scale.set(1.1, 0.65, 1)
-                  lightRigGroup.add(sprite)
-                  flareSprites.push(sprite)
-                }
-
-                const brakeGlow = new THREE.PointLight(
-                  0xff1a2b,
-                  isDark ? 7.5 : 3.5,
-                  3.6,
-                  1.8
-                )
-                brakeGlow.position.copy(
-                  worldPos.clone().add(new THREE.Vector3(0, -0.1, -0.25))
-                )
-                lightRigGroup.add(brakeGlow)
-                beamLights.push(brakeGlow)
-              })
+              // Gentle realistic ruby-red rear glow (not neon bright)
+              if (tailClusters) {
+                const tArr = tailClusters as [
+                  import("three").Vector3,
+                  import("three").Vector3,
+                ]
+                const rearDir = forwardVec.clone().negate()
+                tArr.forEach((pos) => {
+                  const rearGlow = new THREE.PointLight(0xb91c1c, 0.85, 2.2, 2.0)
+                  rearGlow.position.copy(pos).addScaledVector(rearDir, 0.25)
+                  lightRigGroup.add(rearGlow)
+                  beamLights.push(rearGlow)
+                })
+              }
             }
 
             const applyLights = (enabled: boolean) => {
@@ -553,27 +504,24 @@ export function BmwShowroom3D({
                     entry.mat.emissiveIntensity = entry.origIntensity
                   }
                 } else if (entry.kind === "head") {
-                  entry.mat.color.setHex(0xffffff)
-                  entry.mat.emissive.setHex(0xf0f7ff)
-                  entry.mat.emissiveIntensity = isDark ? 7.5 : 8.5
+                  entry.mat.color.setHex(0xf8fafc)
+                  entry.mat.emissive.setHex(0xdbeafe)
+                  entry.mat.emissiveIntensity = 1.8
                 } else if (entry.kind === "brake") {
-                  entry.mat.color.setHex(0xff2030)
-                  entry.mat.emissive.setHex(0xff1022)
-                  entry.mat.emissiveIntensity = isDark ? 6.2 : 6.8
-                } else if (entry.kind === "accent") {
-                  entry.mat.emissive.setHex(0xffaa22)
-                  entry.mat.emissiveIntensity = 3.2
+                  entry.mat.color.setHex(0xb91c1c)
+                  entry.mat.emissive.setHex(0x991b1b)
+                  entry.mat.emissiveIntensity = 1.15
                 } else if (entry.kind === "screen") {
                   entry.mat.emissive.setHex(0xffffff)
-                  entry.mat.emissiveIntensity = 1.45
+                  entry.mat.emissiveIntensity = 1.4
                 } else if (entry.kind === "flash") {
                   entry.mat.emissive.setHex(0xfff4d6)
-                  entry.mat.emissiveIntensity = 3.2
+                  entry.mat.emissiveIntensity = 1.6
                 }
                 entry.mat.needsUpdate = true
               })
-              flareSprites.forEach((s) => {
-                s.visible = enabled
+              volumetricCones.forEach((c) => {
+                c.visible = enabled
               })
               beamLights.forEach((l) => {
                 l.visible = enabled
@@ -613,8 +561,7 @@ export function BmwShowroom3D({
 
           controls.autoRotate = !userInteracting && spinningRef.current
           controls.update()
-          if (composer) composer.render()
-          else renderer.render(scene, camera)
+          renderer.render(scene, camera)
         }
         animId = window.requestAnimationFrame(renderLoop)
 
@@ -627,8 +574,6 @@ export function BmwShowroom3D({
           camera.aspect = w / h
           camera.updateProjectionMatrix()
           renderer.setSize(w, h)
-          composer?.setSize(w, h)
-          bloomPass?.setSize(w, h)
         })
         resizeObserver.observe(container)
 
@@ -637,14 +582,14 @@ export function BmwShowroom3D({
           controls.removeEventListener("start", onStartDrag)
           controls.removeEventListener("end", onEndDrag)
           controls.dispose()
-          flareTextures.forEach((t) => t.dispose())
+          disposableGeos.forEach((g) => g.dispose())
+          disposableMats.forEach((m) => m.dispose())
           envTex.dispose()
           pmrem.dispose()
           floorGeo.dispose()
           floorMat.dispose()
           ringGeo.dispose()
           ringMat.dispose()
-          composer?.dispose()
           renderer.dispose()
           if (renderer.domElement.parentNode === container) {
             container.removeChild(renderer.domElement)
@@ -673,7 +618,7 @@ export function BmwShowroom3D({
   return (
     <div
       className={cn(
-        "relative flex h-full w-full min-h-[340px] select-none items-center justify-center overflow-hidden",
+        "relative flex h-full w-full min-h-[340px] select-none items-center justify-center overflow-hidden bg-[#070709]",
         className
       )}
     >
@@ -696,12 +641,12 @@ export function BmwShowroom3D({
             exit={{ opacity: 0, transition: { duration: 0.35, ease: APPLE_EXIT_EASE } }}
             className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-[13px] px-[21px]"
           >
-            <p className="tabular text-[13px] leading-[21px] font-medium text-muted-foreground">
+            <p className="tabular text-[13px] leading-[21px] font-medium text-zinc-400">
               Loading 3D Showroom... {progress > 0 ? `${progress}%` : ""}
             </p>
-            <div className="h-[3px] w-[144px] overflow-hidden rounded-full bg-muted">
+            <div className="h-[3px] w-[144px] overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="h-full rounded-full bg-foreground transition-all duration-300"
+                className="h-full rounded-full bg-white transition-all duration-300"
                 style={{ width: `${Math.max(8, progress)}%` }}
               />
             </div>
@@ -711,7 +656,7 @@ export function BmwShowroom3D({
 
       {error && (
         <div className="absolute inset-0 flex items-center justify-center px-[21px] text-center">
-          <p className="text-[13px] leading-[21px] text-muted-foreground">{error}</p>
+          <p className="text-[13px] leading-[21px] text-zinc-400">{error}</p>
         </div>
       )}
     </div>

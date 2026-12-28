@@ -84,26 +84,24 @@ function GoalMetricTile({
         isActive && "z-10 scale-[1.06]"
       )}
     >
-      <p className="text-[11px] leading-[16px] tracking-widest text-muted-foreground uppercase">
+      <p className="text-[11px] leading-[16px] tracking-widest text-zinc-400 uppercase">
         {label}
       </p>
       <p
         className={cn(
           "tabular text-[21px] leading-[26px] font-bold tracking-tight sm:text-[28px] sm:leading-[34px]",
-          tone === "positive" && "text-emerald-600 dark:text-emerald-400",
-          tone === "negative" && "text-red-600 dark:text-red-400"
+          tone === "positive" ? "text-emerald-400" : tone === "negative" ? "text-red-400" : "text-white"
         )}
       >
         {value}
       </p>
-      <p className="text-[12px] leading-[18px] text-muted-foreground">{sub}</p>
+      <p className="text-[12px] leading-[18px] text-zinc-400">{sub}</p>
     </div>
   )
 }
 
 export function GoalsShowcase({
   data,
-  isDark = false,
   keynote = false,
 }: {
   data: DashboardResponse
@@ -160,9 +158,9 @@ export function GoalsShowcase({
   return (
     <div
       className={cn(
-        "relative w-full overflow-hidden",
+        "dark relative w-full overflow-hidden rounded-[13px] bg-[#070709] text-zinc-50",
         keynote
-          ? "h-dvh min-h-[620px] flex-1"
+          ? "h-dvh min-h-[620px] flex-1 rounded-none"
           : "h-[calc(100dvh-144px)] min-h-[560px]"
       )}
     >
@@ -170,7 +168,7 @@ export function GoalsShowcase({
       <div className="absolute inset-0">
         <BmwShowroom3D
           key={goal.id}
-          isDark={isDark}
+          isDark
           modelUrl={goal.modelUrl}
           mode={goal.mode}
           spinning={spinning}
@@ -181,15 +179,15 @@ export function GoalsShowcase({
       {/* Floating Top HUD (Left Title + Goal Switcher + Right Live Progress) */}
       <div
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-[21px] bg-gradient-to-b from-background/85 via-background/35 to-transparent pb-[34px]",
+          "pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-[21px] bg-gradient-to-b from-[#070709]/85 via-[#070709]/35 to-transparent pb-[34px]",
           keynote
             ? "px-[21px] pt-[21px] sm:px-[34px] sm:pt-[34px] lg:px-[55px]"
-            : "px-[8px] pt-[8px] sm:px-[21px] sm:pt-[13px]"
+            : "px-[16px] pt-[16px] sm:px-[24px] sm:pt-[21px]"
         )}
       >
         <div className="space-y-[8px]">
           <div className="pointer-events-auto flex flex-wrap items-center gap-[10px]">
-            <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+            <p className="text-[12px] tracking-widest text-zinc-400 uppercase">
               Vision &amp; Manifestation
             </p>
             <ButtonGroup>
@@ -205,12 +203,12 @@ export function GoalsShowcase({
               ))}
             </ButtonGroup>
           </div>
-          <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+          <h2 className="text-[34px] leading-[34px] font-bold tracking-tight text-white sm:text-[55px] sm:leading-[55px]">
             {goal.name}
           </h2>
-          <p className="tabular text-[16px] leading-[24px] font-medium text-muted-foreground sm:text-[21px] sm:leading-[29px]">
+          <p className="tabular text-[16px] leading-[24px] font-medium text-zinc-400 sm:text-[21px] sm:leading-[29px]">
             Target Cash Goal ·{" "}
-            <span className="font-semibold text-foreground">
+            <span className="font-semibold text-white">
               {fmtIDR(goal.target)} ({fmtCompact(goal.target)})
             </span>
           </p>
@@ -218,14 +216,14 @@ export function GoalsShowcase({
 
         <div className="w-full max-w-[340px] space-y-[8px]">
           <div className="flex items-baseline justify-between gap-[13px] text-[13px] leading-[21px]">
-            <span className="font-semibold text-foreground">
+            <span className="font-semibold text-white">
               Live Progress ({metrics.progressPct}%)
             </span>
-            <span className="tabular text-muted-foreground">
+            <span className="tabular text-zinc-400">
               {fmtCompact(metrics.currentBase)} / {fmtCompact(goal.target)}
             </span>
           </div>
-          <div className="h-[8px] w-full overflow-hidden rounded-full bg-muted/80">
+          <div className="h-[8px] w-full overflow-hidden rounded-full bg-zinc-800">
             <motion.div
               key={`bar-${goal.id}`}
               initial={{ width: 0 }}
@@ -234,7 +232,7 @@ export function GoalsShowcase({
               className="h-full rounded-full bg-emerald-500"
             />
           </div>
-          <p className="tabular text-[12px] text-muted-foreground">
+          <p className="tabular text-[12px] text-zinc-400">
             {metrics.remaining === 0
               ? `Fully funded · Combined wishlist pool ${fmtCompact(combinedTotal)}`
               : `Still ${fmtIDR(metrics.remaining)} away · Pool ${fmtCompact(combinedTotal)}`}
@@ -245,10 +243,10 @@ export function GoalsShowcase({
       {/* Floating Bottom HUD (Metrics + Monthly Set-Aside Simulator + Camera Controls) */}
       <div
         className={cn(
-          "pointer-events-none absolute inset-x-0 bottom-0 z-10 space-y-[13px] bg-gradient-to-t from-background/90 via-background/45 to-transparent pt-[48px]",
+          "pointer-events-none absolute inset-x-0 bottom-0 z-10 space-y-[13px] bg-gradient-to-t from-[#070709]/92 via-[#070709]/45 to-transparent pt-[48px]",
           keynote
             ? "px-[21px] pb-[76px] sm:px-[34px] sm:pb-[84px] lg:px-[55px]"
-            : "px-[8px] pb-[13px] sm:px-[21px] sm:pb-[21px]"
+            : "px-[16px] pb-[16px] sm:px-[24px] sm:pb-[21px]"
         )}
       >
         <SpotlightGroup onActiveChange={setHoveredPlanId}>
@@ -289,9 +287,9 @@ export function GoalsShowcase({
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0, transition: { duration: 0.25, ease: APPLE_EASE } }}
               exit={{ opacity: 0, y: -4, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
-              className="border-t border-border/60 pt-[10px]"
+              className="border-t border-zinc-800/80 pt-[10px]"
             >
-              <p className="tabular text-[21px] leading-[28px] font-bold tracking-tight text-foreground sm:text-[26px]">
+              <p className="tabular text-[21px] leading-[28px] font-bold tracking-tight text-white sm:text-[26px]">
                 {hoveredPlanId === "current-fund"
                   ? `${metrics.progressPct}% funded toward ${goal.name} — every surplus rupiah compounds.`
                   : hoveredPlanId === "remaining-goal"
@@ -309,10 +307,10 @@ export function GoalsShowcase({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: 0.25, ease: APPLE_EASE } }}
               exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
-              className="flex flex-wrap items-center justify-between gap-[13px] border-t border-border/60 pt-[10px]"
+              className="flex flex-wrap items-center justify-between gap-[13px] border-t border-zinc-800/80 pt-[10px]"
             >
               <div className="pointer-events-auto flex flex-wrap items-center gap-[10px]">
-                <span className="text-[11px] tracking-widest text-muted-foreground uppercase">
+                <span className="text-[11px] tracking-widest text-zinc-400 uppercase">
                   Monthly Set-Aside
                 </span>
                 <ButtonGroup>
@@ -331,19 +329,19 @@ export function GoalsShowcase({
                 </ButtonGroup>
               </div>
 
-              <div className="pointer-events-auto flex items-center gap-[16px] text-[12px] text-muted-foreground">
+              <div className="pointer-events-auto flex items-center gap-[16px] text-[12px] text-zinc-400">
                 <span className="hidden sm:inline">Drag anywhere to orbit 360°</span>
                 <button
                   type="button"
                   onClick={() => setLightsOn((l) => !l)}
-                  className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="cursor-pointer font-medium text-zinc-400 transition-colors hover:text-white"
                 >
                   {lightsOn ? goal.lightLabelOn : goal.lightLabelOff}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSpinning((s) => !s)}
-                  className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="cursor-pointer font-medium text-zinc-400 transition-colors hover:text-white"
                 >
                   {spinning ? "Pause Rotation" : "Auto Rotate"}
                 </button>
