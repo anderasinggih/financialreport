@@ -26,8 +26,9 @@ import {
   SpendVsCountComboChart,
 } from "@/components/ReportCharts"
 import { ChartHealthNote, MetricCard } from "@/components/ReportSlides"
+import { TransactionDetailDialog } from "@/components/TransactionDetailDialog"
 import { buildCategoryMovers, CHART_HEALTH_RULES } from "@/lib/analysis"
-import { getDashboard, type DashboardResponse } from "@/lib/api"
+import { getDashboard, type DashboardResponse, type TransactionItem } from "@/lib/api"
 import { fmtIDR, formatMonthName } from "@/lib/format"
 import { useIsClient } from "@/lib/useClient"
 import { cn } from "cn"
@@ -111,6 +112,7 @@ export function ChartExpandClient({ slug }: { slug: string }) {
   const [data, setData] = useState<DashboardResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null)
 
   const load = useCallback(
     async (forceFresh = false, silent = false) => {
@@ -153,26 +155,52 @@ export function ChartExpandClient({ slug }: { slug: string }) {
   }`
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       <div className="w-full px-[13px] py-[13px] pb-[34px] sm:px-[21px] sm:py-[21px] lg:px-[34px]">
-        <header className="mb-[21px] flex flex-wrap items-center justify-between gap-[13px]">
-          <div className="flex items-center gap-[13px]">
+        <header className="mb-[21px] flex flex-col gap-[13px] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-[8px] sm:hidden">
             <Link href={backHref}>
               <Button variant="outline" size="sm">
                 Back
               </Button>
             </Link>
-            <div>
+            <div className="flex items-center gap-[8px]">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setTheme(isDark ? "light" : "dark")}
+                aria-label="Toggle theme"
+              >
+                {isDark ? "Light" : "Dark"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => load(true)}
+                disabled={loading}
+              >
+                {loading ? "Syncing" : "Refresh"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-[13px]">
+            <Link href={backHref} className="hidden sm:inline-flex">
+              <Button variant="outline" size="sm">
+                Back
+              </Button>
+            </Link>
+            <div className="min-w-0">
               <p className="text-[13px] leading-[21px] text-muted-foreground">
                 {meta.eyebrow}
               </p>
-              <h1 className="text-[21px] leading-[21px] font-bold tracking-tight">
+              <h1 className="text-[21px] leading-[29px] font-bold tracking-tight">
                 {meta.title}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-[8px]">
+          <div className="hidden items-center gap-[8px] sm:flex">
             <Button
               variant="outline"
               size="sm"
@@ -208,6 +236,7 @@ export function ChartExpandClient({ slug }: { slug: string }) {
               slug={slug}
               subtitle={meta.subtitle}
               data={data}
+              onSelectTransaction={setSelectedTx}
               onJumpTransactions={(catKey) =>
                 router.push(
                   `/?tab=3&month=${encodeURIComponent(data.activeMonth)}&category=${encodeURIComponent(catKey)}`
@@ -216,6 +245,15 @@ export function ChartExpandClient({ slug }: { slug: string }) {
             />
           </PageReveal>
         )}
+
+        <TransactionDetailDialog
+          transaction={selectedTx}
+          context={data?.context}
+          onClose={() => setSelectedTx(null)}
+          onChanged={async () => {
+            await load(true)
+          }}
+        />
       </div>
     </div>
   )
@@ -225,11 +263,13 @@ function ExpandedBody({
   slug,
   subtitle,
   data,
+  onSelectTransaction,
   onJumpTransactions,
 }: {
   slug: string
   subtitle: string
   data: DashboardResponse
+  onSelectTransaction: (tx: TransactionItem) => void
   onJumpTransactions: (catKey: string) => void
 }) {
   const allMonths = [...(data.monthlyBreakdowns || [])].sort((a, b) =>
@@ -283,15 +323,15 @@ function ExpandedBody({
           />
         </div>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>{formatMonthName(data.activeMonth)} Context</CardTitle>
             <CardDescription>{subtitle}</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0">
             {(slug === "cashflow-growth" || slug === "annual-growth") && (
               <>
-                <CashflowGrowthLineChart months={scope} height={377} />
+                <CashflowGrowthLineChart months={scope} height="analyze" />
                 <ChartHealthNote
                   rule={CHART_HEALTH_RULES.cashflowGrowth}
                   status={net >= 0 ? "healthy" : "alert"}
@@ -304,61 +344,100 @@ function ExpandedBody({
                 <SpendVsCountComboChart
                   months={scope}
                   activeMonth={data.activeMonth}
-                  height={377}
+                  height="analyze"
                 />
                 <ChartHealthNote rule={CHART_HEALTH_RULES.spendVsActivity} />
               </>
             )}
             {slug === "annual-scatter" && (
               <>
-                <AnnualMonthScatterChart months={scope} height={377} />
+                <AnnualMonthScatterChart months={scope} height="analyze" />
                 <ChartHealthNote rule={CHART_HEALTH_RULES.annualScatter} />
               </>
             )}
           </CardContent>
         </Card>
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Month</TableHead>
-              <TableHead className="text-right">Income</TableHead>
-              <TableHead className="text-right">Spending</TableHead>
-              <TableHead className="text-right">Net Balance</TableHead>
-              <TableHead className="text-right">Cumulative Net</TableHead>
-              <TableHead className="text-right">Expenses</TableHead>
-              <TableHead className="text-right">Avg Ticket</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {series.map((row) => (
-              <TableRow key={row.month}>
-                <TableCell className="font-medium">{row.fullName}</TableCell>
-                <TableCell className="tabular text-right text-emerald-600 dark:text-emerald-400">
-                  {fmtIDR(row.income)}
-                </TableCell>
-                <TableCell className="tabular text-right">{fmtIDR(row.spending)}</TableCell>
-                <TableCell
+        <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
+          {series.map((row) => (
+            <div key={row.month} className="space-y-[8px] p-[13px]">
+              <div className="flex items-center justify-between gap-[8px]">
+                <p className="text-[13px] leading-[21px] font-semibold">{row.fullName}</p>
+                <p
                   className={cn(
-                    "tabular text-right font-medium",
+                    "tabular text-[13px] leading-[21px] font-semibold",
                     row.net >= 0
                       ? "text-emerald-600 dark:text-emerald-400"
                       : "text-red-600 dark:text-red-400"
                   )}
                 >
                   {fmtIDR(row.net)}
-                </TableCell>
-                <TableCell className="tabular text-right text-muted-foreground">
-                  {fmtIDR(row.cumulativeNet)}
-                </TableCell>
-                <TableCell className="tabular text-right">{row.txCount}x</TableCell>
-                <TableCell className="tabular text-right text-muted-foreground">
-                  {fmtIDR(row.avgTicket)}
-                </TableCell>
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-x-[13px] gap-y-[5px] text-[13px] leading-[21px]">
+                <p className="text-muted-foreground">
+                  In:{" "}
+                  <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
+                    {fmtIDR(row.income)}
+                  </span>
+                </p>
+                <p className="text-right text-muted-foreground">
+                  Out: <span className="tabular font-medium text-foreground">{fmtIDR(row.spending)}</span>
+                </p>
+                <p className="text-muted-foreground">
+                  Cumul: <span className="tabular font-medium">{fmtIDR(row.cumulativeNet)}</span>
+                </p>
+                <p className="text-right text-muted-foreground">
+                  {row.txCount}x · Avg {fmtIDR(row.avgTicket)}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month</TableHead>
+                <TableHead className="text-right">Income</TableHead>
+                <TableHead className="text-right">Spending</TableHead>
+                <TableHead className="text-right">Net Balance</TableHead>
+                <TableHead className="text-right">Cumulative Net</TableHead>
+                <TableHead className="text-right">Expenses</TableHead>
+                <TableHead className="text-right">Avg Ticket</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {series.map((row) => (
+                <TableRow key={row.month}>
+                  <TableCell className="font-medium">{row.fullName}</TableCell>
+                  <TableCell className="tabular text-right text-emerald-600 dark:text-emerald-400">
+                    {fmtIDR(row.income)}
+                  </TableCell>
+                  <TableCell className="tabular text-right">{fmtIDR(row.spending)}</TableCell>
+                  <TableCell
+                    className={cn(
+                      "tabular text-right font-medium",
+                      row.net >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    )}
+                  >
+                    {fmtIDR(row.net)}
+                  </TableCell>
+                  <TableCell className="tabular text-right text-muted-foreground">
+                    {fmtIDR(row.cumulativeNet)}
+                  </TableCell>
+                  <TableCell className="tabular text-right">{row.txCount}x</TableCell>
+                  <TableCell className="tabular text-right text-muted-foreground">
+                    {fmtIDR(row.avgTicket)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
     )
   }
@@ -395,41 +474,66 @@ function ExpandedBody({
           />
         </div>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>{formatMonthName(data.activeMonth)} Daily Pace</CardTitle>
             <CardDescription>{subtitle}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <DailyCumulativeComboChart transactions={monthTxs} height={377} />
+          <CardContent className="min-w-0">
+            <DailyCumulativeComboChart transactions={monthTxs} height="analyze" />
             <ChartHealthNote rule={CHART_HEALTH_RULES.dailyPace} />
           </CardContent>
         </Card>
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Day</TableHead>
-              <TableHead className="text-right">Transactions</TableHead>
-              <TableHead className="text-right">Daily Spend</TableHead>
-              <TableHead className="text-right">Cumulative Total</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {activeDays.map((d) => (
-              <TableRow key={d.day}>
-                <TableCell className="tabular font-medium">
+        <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
+          {activeDays.map((d) => (
+            <div key={d.day} className="flex items-center justify-between gap-[13px] p-[13px]">
+              <div className="min-w-0 space-y-[3px]">
+                <p className="tabular text-[13px] leading-[21px] font-semibold">
                   Day {d.day} ({d.date})
-                </TableCell>
-                <TableCell className="tabular text-right">{d.count}x</TableCell>
-                <TableCell className="tabular text-right">{fmtIDR(d.dailySpend)}</TableCell>
-                <TableCell className="tabular text-right text-muted-foreground">
-                  {fmtIDR(d.cumulativeSpend)}
-                </TableCell>
+                </p>
+                <p className="text-[13px] leading-[21px] text-muted-foreground">
+                  {d.count}x transactions
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="tabular text-[13px] leading-[21px] font-semibold">
+                  {fmtIDR(d.dailySpend)}
+                </p>
+                <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  Cumul {fmtIDR(d.cumulativeSpend)}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead className="text-right">Transactions</TableHead>
+                <TableHead className="text-right">Daily Spend</TableHead>
+                <TableHead className="text-right">Cumulative Total</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {activeDays.map((d) => (
+                <TableRow key={d.day}>
+                  <TableCell className="tabular font-medium">
+                    Day {d.day} ({d.date})
+                  </TableCell>
+                  <TableCell className="tabular text-right">{d.count}x</TableCell>
+                  <TableCell className="tabular text-right">{fmtIDR(d.dailySpend)}</TableCell>
+                  <TableCell className="tabular text-right text-muted-foreground">
+                    {fmtIDR(d.cumulativeSpend)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
     )
   }
@@ -468,45 +572,75 @@ function ExpandedBody({
           />
         </div>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>{formatMonthName(data.activeMonth)} Scatter Audit</CardTitle>
             <CardDescription>{subtitle}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <MonthlyExpenseScatterChart transactions={monthTxs} height={377} />
+          <CardContent className="min-w-0">
+            <MonthlyExpenseScatterChart transactions={monthTxs} height="analyze" />
             <ChartHealthNote rule={CHART_HEALTH_RULES.expenseScatter} />
           </CardContent>
         </Card>
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Date</TableHead>
-              <TableHead>Note</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Account</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {expenses.map((tx) => (
-              <TableRow key={tx.id}>
-                <TableCell className="tabular text-muted-foreground">{tx.date}</TableCell>
-                <TableCell className="font-medium">{tx.description || "-"}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {tx.categoryLabel || tx.category}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
+        <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
+          {expenses.map((tx) => (
+            <button
+              key={tx.id}
+              type="button"
+              onClick={() => onSelectTransaction(tx)}
+              className="flex w-full items-start justify-between gap-[13px] p-[13px] text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="min-w-0 space-y-[3px]">
+                <p className="truncate text-[13px] leading-[21px] font-medium">
+                  {tx.description || "-"}
+                </p>
+                <p className="text-[13px] leading-[21px] text-muted-foreground">
+                  <span className="tabular">{tx.date}</span> · {tx.categoryLabel || tx.category} ·{" "}
                   {tx.cardName || "Manual / BCA"}
-                </TableCell>
-                <TableCell className="tabular text-right font-medium text-red-600 dark:text-red-400">
-                  -{fmtIDR(tx.amount)}
-                </TableCell>
+                </p>
+              </div>
+              <span className="tabular shrink-0 text-[13px] leading-[21px] font-semibold text-red-600 dark:text-red-400">
+                -{fmtIDR(tx.amount)}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Note</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {expenses.map((tx) => (
+                <TableRow
+                  key={tx.id}
+                  className="cursor-pointer"
+                  onClick={() => onSelectTransaction(tx)}
+                >
+                  <TableCell className="tabular text-muted-foreground">{tx.date}</TableCell>
+                  <TableCell className="font-medium">{tx.description || "-"}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {tx.categoryLabel || tx.category}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {tx.cardName || "Manual / BCA"}
+                  </TableCell>
+                  <TableCell className="tabular text-right font-medium text-red-600 dark:text-red-400">
+                    -{fmtIDR(tx.amount)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
     )
   }
@@ -545,43 +679,73 @@ function ExpandedBody({
           />
         </div>
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Category</TableHead>
-              <TableHead className="text-right">{prevName}</TableHead>
-              <TableHead className="text-right">{formatMonthName(data.activeMonth)}</TableHead>
-              <TableHead className="text-right">Difference</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {movers.allMovers.map((m) => (
-              <TableRow
-                key={m.category}
-                className="cursor-pointer"
-                onClick={() => onJumpTransactions(m.category)}
+        <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
+          {movers.allMovers.map((m) => (
+            <button
+              key={m.category}
+              type="button"
+              onClick={() => onJumpTransactions(m.category)}
+              className="flex w-full items-start justify-between gap-[13px] p-[13px] text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="min-w-0 space-y-[3px]">
+                <p className="truncate text-[13px] leading-[21px] font-medium">{m.label}</p>
+                <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  {fmtIDR(m.previous)} → {fmtIDR(m.current)}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "tabular shrink-0 text-[13px] leading-[21px] font-semibold",
+                  m.delta > 0 && "text-red-600 dark:text-red-400",
+                  m.delta < 0 && "text-emerald-600 dark:text-emerald-400"
+                )}
               >
-                <TableCell className="font-medium">{m.label}</TableCell>
-                <TableCell className="tabular text-right text-muted-foreground">
-                  {fmtIDR(m.previous)}
-                </TableCell>
-                <TableCell className="tabular text-right font-medium">
-                  {fmtIDR(m.current)}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "tabular text-right font-medium",
-                    m.delta > 0 && "text-red-600 dark:text-red-400",
-                    m.delta < 0 && "text-emerald-600 dark:text-emerald-400"
-                  )}
-                >
-                  {m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}
-                  {fmtIDR(Math.abs(m.delta))}
-                </TableCell>
+                {m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}
+                {fmtIDR(Math.abs(m.delta))}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">{prevName}</TableHead>
+                <TableHead className="text-right">{formatMonthName(data.activeMonth)}</TableHead>
+                <TableHead className="text-right">Difference</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {movers.allMovers.map((m) => (
+                <TableRow
+                  key={m.category}
+                  className="cursor-pointer"
+                  onClick={() => onJumpTransactions(m.category)}
+                >
+                  <TableCell className="font-medium">{m.label}</TableCell>
+                  <TableCell className="tabular text-right text-muted-foreground">
+                    {fmtIDR(m.previous)}
+                  </TableCell>
+                  <TableCell className="tabular text-right font-medium">
+                    {fmtIDR(m.current)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "tabular text-right font-medium",
+                      m.delta > 0 && "text-red-600 dark:text-red-400",
+                      m.delta < 0 && "text-emerald-600 dark:text-emerald-400"
+                    )}
+                  >
+                    {m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}
+                    {fmtIDR(Math.abs(m.delta))}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
     )
   }
@@ -663,46 +827,74 @@ function ExpandedBody({
         />
       </div>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>{isAnnual ? `${data.activeYear} Categories` : `${formatMonthName(data.activeMonth)} Categories`}</CardTitle>
           <CardDescription>{subtitle}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="min-w-0">
           <CategoryBarChart items={catRows} onSelect={onJumpTransactions} />
         </CardContent>
       </Card>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Category</TableHead>
-            <TableHead className="text-right">Transactions</TableHead>
-            <TableHead className="text-right">Total Spent</TableHead>
-            <TableHead className="text-right">Avg per Tx</TableHead>
-            <TableHead className="text-right">Share</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {catRows.map((c) => (
-            <TableRow
-              key={c.category}
-              className="cursor-pointer"
-              onClick={() => onJumpTransactions(c.category)}
-            >
-              <TableCell className="font-medium">{c.label}</TableCell>
-              <TableCell className="tabular text-right">{c.count}x</TableCell>
-              <TableCell className="tabular text-right font-medium">
+      <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
+        {catRows.map((c) => (
+          <button
+            key={c.category}
+            type="button"
+            onClick={() => onJumpTransactions(c.category)}
+            className="flex w-full items-start justify-between gap-[13px] p-[13px] text-left transition-colors hover:bg-muted/40"
+          >
+            <div className="min-w-0 space-y-[3px]">
+              <p className="truncate text-[13px] leading-[21px] font-medium">{c.label}</p>
+              <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                {c.count}x · Avg {fmtIDR(c.count > 0 ? Math.round(c.amount / c.count) : 0)}
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="tabular text-[13px] leading-[21px] font-semibold">
                 {fmtIDR(c.amount)}
-              </TableCell>
-              <TableCell className="tabular text-right text-muted-foreground">
-                {fmtIDR(c.count > 0 ? Math.round(c.amount / c.count) : 0)}
-              </TableCell>
-              <TableCell className="tabular text-right">{c.sharePercent}%</TableCell>
+              </p>
+              <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                {c.sharePercent}%
+              </p>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="hidden md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Category</TableHead>
+              <TableHead className="text-right">Transactions</TableHead>
+              <TableHead className="text-right">Total Spent</TableHead>
+              <TableHead className="text-right">Avg per Tx</TableHead>
+              <TableHead className="text-right">Share</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {catRows.map((c) => (
+              <TableRow
+                key={c.category}
+                className="cursor-pointer"
+                onClick={() => onJumpTransactions(c.category)}
+              >
+                <TableCell className="font-medium">{c.label}</TableCell>
+                <TableCell className="tabular text-right">{c.count}x</TableCell>
+                <TableCell className="tabular text-right font-medium">
+                  {fmtIDR(c.amount)}
+                </TableCell>
+                <TableCell className="tabular text-right text-muted-foreground">
+                  {fmtIDR(c.count > 0 ? Math.round(c.amount / c.count) : 0)}
+                </TableCell>
+                <TableCell className="tabular text-right">{c.sharePercent}%</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   )
 }

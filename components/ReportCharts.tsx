@@ -27,7 +27,7 @@ import type { MonthlyBreakdown, TransactionItem } from "@/lib/api"
 import { fmtCompact, fmtIDR, formatMonthName } from "@/lib/format"
 import { cn } from "cn"
 
-export type ChartHeight = number | "fill"
+export type ChartHeight = number | "fill" | "analyze"
 
 const GROWTH_CONFIG = {
   income: { label: "Income", color: "var(--chart-2)" },
@@ -56,14 +56,21 @@ const CATEGORY_CONFIG = {
 function chartBoxProps(height: ChartHeight) {
   if (height === "fill") {
     return {
-      wrapperClass: "h-full w-full min-h-[233px] lg:min-h-[377px]",
-      containerClass: "aspect-auto h-full w-full min-h-[233px] lg:min-h-[377px]",
+      wrapperClass: "h-full w-full min-w-0 min-h-[233px] lg:min-h-[377px]",
+      containerClass: "aspect-auto h-full w-full min-w-0 min-h-[233px] lg:min-h-[377px]",
+      style: undefined,
+    }
+  }
+  if (height === "analyze") {
+    return {
+      wrapperClass: "h-[244px] w-full min-w-0 sm:h-[377px]",
+      containerClass: "aspect-auto h-full w-full min-w-0",
       style: undefined,
     }
   }
   return {
-    wrapperClass: "w-full",
-    containerClass: "aspect-auto w-full",
+    wrapperClass: "w-full min-w-0",
+    containerClass: "aspect-auto w-full min-w-0",
     style: { height },
   }
 }

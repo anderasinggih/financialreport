@@ -90,7 +90,7 @@ export function AddTransactionDialog({
             </p>
           )}
 
-          <div className="grid grid-cols-2 gap-[13px]">
+          <div className="grid grid-cols-1 gap-[13px] sm:grid-cols-2">
             <div className="grid gap-[5px]">
               <Label htmlFor="tx-type">Type</Label>
               <NativeSelect
@@ -116,7 +116,7 @@ export function AddTransactionDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-[13px]">
+          <div className="grid grid-cols-1 gap-[13px] sm:grid-cols-2">
             <div className="grid gap-[5px]">
               <Label htmlFor="tx-amount">Amount (Rp)</Label>
               <Input
@@ -176,11 +176,16 @@ export function AddTransactionDialog({
             />
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="gap-[8px] sm:flex-row">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" className="w-full sm:w-auto" disabled={saving}>
               {saving ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
