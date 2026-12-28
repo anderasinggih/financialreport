@@ -1,0 +1,1076 @@
+"use client"
+
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { AnimatePresence, motion } from "motion/react"
+import { Button } from "@/components/ui/button"
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  APPLE_EASE,
+  APPLE_EXIT_EASE,
+  StaggerGroup,
+  StaggerItem,
+} from "@/components/MotionPrimitives"
+import { NextMonthPlanCard } from "@/components/NextMonthPlanCard"
+import {
+  AnnualMonthScatterChart,
+  buildGrowthSeries,
+  CashflowGrowthLineChart,
+  CategoryBarChart,
+  DailyCumulativeComboChart,
+  MonthlyExpenseScatterChart,
+  SpendVsCountComboChart,
+} from "@/components/ReportCharts"
+import { RollingIDR } from "@/components/RollingCurrency"
+import {
+  buildAnnualEvaluation,
+  buildCategoryMovers,
+  buildExecutiveNotes,
+  buildMonthComparison,
+  buildMonthlyEvaluation,
+  buildSpendingMix,
+  CHART_HEALTH_RULES,
+  extractBudgetStatus,
+} from "@/lib/analysis"
+import { ChartHealthNote } from "@/components/ReportSlides"
+import type { DashboardResponse } from "@/lib/api"
+import { fmtIDR, formatMonthName } from "@/lib/format"
+import { cn } from "cn"
+
+type TransitionKind = "slide" | "zoom"
+
+interface DeckSlideMeta {
+  id: string
+  title: string
+  kind: TransitionKind
+}
+
+const DECK_SLIDES: DeckSlideMeta[] = [
+  { id: "intro", title: "Welcome", kind: "slide" },
+  { id: "opening-prayer", title: "Opening Prayer", kind: "slide" },
+  { id: "cover", title: "Executive Snapshot", kind: "slide" },
+  { id: "zoom-cashflow", title: "Cashflow Growth", kind: "zoom" },
+  { id: "monthly-overview", title: "Monthly Breakdown", kind: "slide" },
+  { id: "zoom-daily-scatter", title: "Daily Pace & Outliers", kind: "zoom" },
+  { id: "zoom-categories", title: "Spending & Movers", kind: "zoom" },
+  { id: "annual-overview", title: "Annual Summary", kind: "slide" },
+  { id: "zoom-annual", title: "Full-Year Trajectory", kind: "zoom" },
+  { id: "balance-sheet", title: "Accounts & Top Needs", kind: "slide" },
+  { id: "action-plan", title: "Next Month Plan", kind: "slide" },
+  { id: "closing", title: "Closing", kind: "slide" },
+]
+
+interface SlideMotionCustom {
+  dir: number
+  kind: TransitionKind
+}
+
+const keynoteVariants = {
+  enter: ({ dir, kind }: SlideMotionCustom) =>
+    kind === "zoom"
+      ? {
+          opacity: 0,
+          scale: dir >= 0 ? 0.88 : 1.07,
+          y: dir >= 0 ? 21 : -21,
+        }
+      : {
+          opacity: 0,
+          x: dir >= 0 ? 89 : -89,
+          scale: 0.985,
+        },
+  center: {
+    opacity: 1,
+    x: 0,
+    y: 0,
+    scale: 1,
+    transition: {
+      duration: 0.85,
+      ease: APPLE_EASE,
+    },
+  },
+  exit: ({ dir, kind }: SlideMotionCustom) =>
+    kind === "zoom"
+      ? {
+          opacity: 0,
+          scale: dir >= 0 ? 1.04 : 0.92,
+          transition: { duration: 0.42, ease: APPLE_EXIT_EASE },
+        }
+      : {
+          opacity: 0,
+          x: dir >= 0 ? -55 : 55,
+          scale: 0.985,
+          transition: { duration: 0.38, ease: APPLE_EXIT_EASE },
+        },
+}
+
+function KeynoteStat({
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  label: string
+  value: React.ReactNode
+  sub?: string
+  tone?: "positive" | "negative"
+}) {
+  return (
+    <div className="space-y-[5px]">
+      <p className="text-[13px] leading-[21px] text-muted-foreground">{label}</p>
+      <p
+        className={cn(
+          "tabular text-[34px] leading-[34px] font-bold tracking-tight",
+          tone === "positive" && "text-emerald-600 dark:text-emerald-400",
+          tone === "negative" && "text-red-600 dark:text-red-400"
+        )}
+      >
+        {value}
+      </p>
+      {sub && (
+        <p className="text-[13px] leading-[21px] text-muted-foreground">{sub}</p>
+      )}
+    </div>
+  )
+}
+
+function OpenSpendingMix({
+  categories,
+  title,
+}: {
+  categories: { category: string; amount: number }[]
+  title: string
+}) {
+  const buckets = buildSpendingMix(categories)
+  const bucketColors: Record<string, string> = {
+    essentials: "bg-foreground/80",
+    food: "bg-emerald-500/80",
+    lifestyle: "bg-blue-500/80",
+  }
+
+  return (
+    <div className="space-y-[13px]">
+      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+        {title}
+      </p>
+      <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
+        {buckets.map((b) =>
+          b.sharePercent > 0 ? (
+            <motion.div
+              key={b.id}
+              initial={{ width: 0 }}
+              animate={{ width: `${b.sharePercent}%` }}
+              transition={{ duration: 1.25, delay: 0.18, ease: APPLE_EASE }}
+              className={bucketColors[b.id]}
+            />
+          ) : null
+        )}
+      </div>
+      <div className="divide-y divide-border/60">
+        {buckets.map((b) => (
+          <div
+            key={b.id}
+            className="flex items-center justify-between py-[8px] text-[13px] leading-[21px]"
+          >
+            <span className="inline-flex items-center gap-[8px] font-medium">
+              <span className={cn("size-[8px] rounded-full", bucketColors[b.id])} />
+              {b.label}
+            </span>
+            <span className="tabular text-muted-foreground">
+              {fmtIDR(b.amount)} · {b.sharePercent}%
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function OpenBudgetPace({ data }: { data: DashboardResponse }) {
+  const { period, overall, items } = extractBudgetStatus(data)
+  const rows = overall ? [overall, ...items] : items
+
+  return (
+    <div className="space-y-[13px]">
+      <div className="flex items-baseline justify-between">
+        <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+          Month Pace · Day {period.daysElapsed} of {period.totalDays}
+        </p>
+        <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
+          {Math.round(period.percentElapsed)}% elapsed ({period.daysLeft}d left)
+        </span>
+      </div>
+      <div className="h-[8px] w-full overflow-hidden rounded-[5px] bg-muted">
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: `${Math.min(100, Math.max(2, period.percentElapsed))}%` }}
+          transition={{ duration: 1.25, delay: 0.18, ease: APPLE_EASE }}
+          className="h-full rounded-[5px] bg-foreground/70"
+        />
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-[13px] leading-[21px] text-muted-foreground">
+          No category budget limits set in Worthful yet.
+        </p>
+      ) : (
+        <div className="space-y-[13px]">
+          {rows.map((r) => (
+            <div key={r.category} className="space-y-[5px]">
+              <div className="flex justify-between text-[13px] leading-[21px]">
+                <span className="font-medium">{r.label}</span>
+                <span className="tabular text-muted-foreground">
+                  {fmtIDR(r.spent)} / {fmtIDR(r.limit)} ({r.percentUsed}%)
+                </span>
+              </div>
+              <div className="h-[8px] w-full overflow-hidden rounded-[5px] bg-muted">
+                <div
+                  className={cn(
+                    "h-full rounded-[5px]",
+                    r.overBudget
+                      ? "bg-red-500"
+                      : r.percentUsed >= 80
+                      ? "bg-amber-500"
+                      : "bg-emerald-500"
+                  )}
+                  style={{ width: `${Math.min(100, r.percentUsed)}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function KeynoteDeck({
+  data,
+  initialSlide = 0,
+  isDark,
+  onToggleTheme,
+  onExit,
+}: {
+  data: DashboardResponse
+  initialSlide?: number
+  isDark: boolean
+  onToggleTheme: () => void
+  onExit: () => void
+}) {
+  const [index, setIndex] = useState(
+    Math.max(0, Math.min(DECK_SLIDES.length - 1, initialSlide))
+  )
+  const [direction, setDirection] = useState(1)
+  const [annualChartTab, setAnnualChartTab] = useState<"growth" | "combo" | "scatter">(
+    "growth"
+  )
+
+  const goTo = useCallback((nextIdx: number) => {
+    setIndex((curr) => {
+      const clamped = Math.max(0, Math.min(DECK_SLIDES.length - 1, nextIdx))
+      if (clamped === curr) return curr
+      setDirection(clamped > curr ? 1 : -1)
+      return clamped
+    })
+  }, [])
+
+  const goNext = useCallback(() => goTo(index + 1), [goTo, index])
+  const goPrev = useCallback(() => goTo(index - 1), [goTo, index])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest("input, textarea, select")) return
+
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+        e.preventDefault()
+        goNext()
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault()
+        goPrev()
+      } else if (e.key === "Escape") {
+        onExit()
+      } else if (e.key >= "1" && e.key <= "9") {
+        goTo(Number(e.key) - 1)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [goNext, goPrev, goTo, onExit])
+
+  const mEval = useMemo(() => buildMonthlyEvaluation(data), [data])
+  const cmp = useMemo(() => buildMonthComparison(data), [data])
+  const prevShort = cmp.previousMonth
+    ? formatMonthName(cmp.previousMonth).slice(0, 3)
+    : "prev"
+  const execNotes = useMemo(() => buildExecutiveNotes(data), [data])
+  const annual = useMemo(() => buildAnnualEvaluation(data), [data])
+  const movers = useMemo(() => buildCategoryMovers(data), [data])
+  const recent6 = useMemo(
+    () =>
+      [...(data.monthlyBreakdowns || [])]
+        .sort((a, b) => a.month.localeCompare(b.month))
+        .slice(-6),
+    [data.monthlyBreakdowns]
+  )
+  const recent6Stats = useMemo(() => {
+    const s = buildGrowthSeries(recent6)
+    const inc = s.reduce((a, b) => a + b.income, 0)
+    const spd = s.reduce((a, b) => a + b.spending, 0)
+    return { inc, spd, net: inc - spd }
+  }, [recent6])
+
+  const monthTxs = useMemo(
+    () => data.selectedMonthSummary.transactions || [],
+    [data.selectedMonthSummary.transactions]
+  )
+  const top3Outliers = useMemo(
+    () =>
+      monthTxs
+        .filter((t) => t.type === "expense" && !t.excludedFromReports)
+        .sort((a, b) => Number(b.amount) - Number(a.amount))
+        .slice(0, 3),
+    [monthTxs]
+  )
+
+  const breakdown = data.selectedBreakdown
+  const catChartData = (breakdown.categories || []).slice(0, 8).map((c) => ({
+    category: c.category,
+    label: c.categoryLabel || c.category,
+    amount: Number(c.amount || 0),
+    sharePercent: Number(c.sharePercent || 0),
+  }))
+  const topAnnualCats = annual.topCategories.slice(0, 5).map((c) => ({
+    category: c.category,
+    label: c.categoryLabel,
+    amount: Number(c.amount || 0),
+    sharePercent: Number(c.sharePercent || 0),
+  }))
+  const wallets = data.wallets.wallets || []
+  const currentMeta = DECK_SLIDES[index]
+  const progressPct = ((index + 1) / DECK_SLIDES.length) * 100
+
+  return (
+    <div className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-background text-foreground lg:h-dvh lg:overflow-hidden">
+      {/* Hairline Keynote top progress */}
+      <div className="fixed inset-x-0 top-0 z-50 h-[2px] bg-border/40">
+        <motion.div
+          className="h-full bg-foreground"
+          animate={{ width: `${progressPct}%` }}
+          transition={{ duration: 0.72, ease: APPLE_EASE }}
+        />
+      </div>
+
+      {/* Full-Viewport Open Canvas Stage (Zero Card Containers, Zero Dead Space) */}
+      <div className="flex flex-1 flex-col overflow-y-auto px-[21px] pt-[21px] pb-[89px] sm:px-[34px] sm:pt-[34px] lg:px-[55px]">
+        <AnimatePresence
+          mode="wait"
+          custom={{ dir: direction, kind: currentMeta.kind }}
+        >
+          <motion.div
+            key={currentMeta.id}
+            custom={{ dir: direction, kind: currentMeta.kind }}
+            variants={keynoteVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            className="flex flex-1 flex-col justify-between gap-[21px]"
+          >
+            {/* SLIDE 1: INTRO / OPENING TITLE */}
+            {index === 0 && (
+              <StaggerGroup className="my-auto flex flex-col items-center justify-center space-y-[21px] text-center">
+                <StaggerItem>
+                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                    {formatMonthName(data.activeMonth)} · Monthly &amp; Annual Review
+                  </p>
+                </StaggerItem>
+                <StaggerItem>
+                  <h1 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                    Anderasinggih
+                  </h1>
+                </StaggerItem>
+                <StaggerItem>
+                  <p className="text-[21px] leading-[34px] font-normal text-muted-foreground lg:text-[34px] lg:leading-[34px]">
+                    Financial Report
+                  </p>
+                </StaggerItem>
+                <StaggerItem>
+                  <p className="pt-[21px] text-[13px] leading-[21px] text-muted-foreground">
+                    Live Worthful Records · As of {data.summary.asOfDate || "-"}
+                  </p>
+                </StaggerItem>
+              </StaggerGroup>
+            )}
+
+            {/* SLIDE 2: OPENING PRAYER (BISMILLAH & DU'A FOR BARAKAH WEALTH) */}
+            {index === 1 && (
+              <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[34px] text-center">
+                <StaggerItem>
+                  <p
+                    dir="rtl"
+                    lang="ar"
+                    className="text-[34px] leading-[55px] font-medium tracking-normal lg:text-[55px] lg:leading-[89px]"
+                  >
+                    بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+                  </p>
+                </StaggerItem>
+
+                <StaggerItem className="w-[55px] border-t border-border/80" >
+                  <span className="sr-only">Divider</span>
+                </StaggerItem>
+
+                <StaggerItem className="space-y-[21px]">
+                  <p
+                    dir="rtl"
+                    lang="ar"
+                    className="text-[21px] leading-[34px] text-foreground/90 lg:text-[34px] lg:leading-[55px]"
+                  >
+                    اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا
+                  </p>
+                  <p className="mx-auto max-w-2xl text-[13px] leading-[21px] text-muted-foreground lg:text-[21px] lg:leading-[34px]">
+                    &ldquo;O Allah, we ask You for beneficial knowledge, pure and blessed provision, and deeds that are accepted.&rdquo;
+                  </p>
+                </StaggerItem>
+
+                <StaggerItem>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    May every rupiah earned and spent bring barakah, wisdom, and peace to our home.
+                  </p>
+                </StaggerItem>
+              </StaggerGroup>
+            )}
+
+            {/* SLIDE 3: COVER / EXECUTIVE SNAPSHOT */}
+            {index === 2 && (
+              <>
+                <div className="space-y-[13px]">
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Anderasinggih Financial Report · {formatMonthName(data.activeMonth)}
+                  </p>
+                  <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                    <RollingIDR value={data.summary.netWorth} />
+                  </p>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Net Worth across all accounts · As of {data.summary.asOfDate || "-"}
+                  </p>
+                </div>
+
+                <StaggerGroup className="grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Money In"
+                      value={<RollingIDR value={mEval.income} />}
+                      sub={
+                        cmp.byKey.income.percentChange !== null
+                          ? `${cmp.byKey.income.delta >= 0 ? "+" : ""}${cmp.byKey.income.percentChange}% vs ${prevShort} · ${cmp.byKey.income.verdict}`
+                          : formatMonthName(data.activeMonth)
+                      }
+                      tone="positive"
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Money Out"
+                      value={<RollingIDR value={mEval.spending} />}
+                      sub={
+                        cmp.byKey.spending.percentChange !== null
+                          ? `${cmp.byKey.spending.delta >= 0 ? "+" : ""}${cmp.byKey.spending.percentChange}% vs ${prevShort} · ${cmp.byKey.spending.verdict}`
+                          : "Living expenses"
+                      }
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Monthly Net"
+                      value={<RollingIDR value={mEval.net} signed />}
+                      sub={`vs ${prevShort} · ${cmp.byKey.net.verdict}`}
+                      tone={mEval.net >= 0 ? "positive" : "negative"}
+                    />
+                  </StaggerItem>
+                </StaggerGroup>
+
+                <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
+                  {execNotes.map((n) => (
+                    <div key={n.title} className="space-y-[5px]">
+                      <p className="text-[13px] leading-[21px] font-semibold">
+                        {n.title}
+                      </p>
+                      <p className="text-[13px] leading-[21px] text-muted-foreground">
+                        {n.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 4: FULL-BLEED ZOOM INTO 6-MONTH CASHFLOW GROWTH */}
+            {index === 3 && (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-[13px]">
+                  <div>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      6-Month Trajectory
+                    </p>
+                    <h2 className="mt-[3px] text-[21px] leading-[34px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px]">
+                      Cashflow Growth
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-[34px]">
+                    <KeynoteStat
+                      label="6M Income"
+                      value={<RollingIDR value={recent6Stats.inc} />}
+                      tone="positive"
+                    />
+                    <KeynoteStat
+                      label="6M Spending"
+                      value={<RollingIDR value={recent6Stats.spd} />}
+                    />
+                    <KeynoteStat
+                      label="6M Net"
+                      value={<RollingIDR value={recent6Stats.net} signed />}
+                      tone={recent6Stats.net >= 0 ? "positive" : "negative"}
+                    />
+                  </div>
+                </div>
+
+                <div className="min-h-0 flex-1">
+                  <CashflowGrowthLineChart months={recent6} height="fill" />
+                </div>
+
+                <ChartHealthNote
+                  rule={CHART_HEALTH_RULES.cashflowGrowth}
+                  status={cmp.cashflowHealth.status}
+                  badge={cmp.cashflowHealth.label}
+                />
+              </>
+            )}
+
+            {/* SLIDE 5: MONTHLY BREAKDOWN (OPEN CANVAS) */}
+            {index === 4 && (
+              <>
+                <div>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Monthly Breakdown
+                  </p>
+                  <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                    {formatMonthName(data.activeMonth)}
+                  </h2>
+                </div>
+
+                <StaggerGroup className="grid gap-[34px] sm:grid-cols-2 lg:grid-cols-4">
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Total Spent"
+                      value={<RollingIDR value={mEval.spending} />}
+                      sub={
+                        cmp.byKey.spending.percentChange !== null
+                          ? `${cmp.byKey.spending.delta >= 0 ? "+" : ""}${cmp.byKey.spending.percentChange}% vs ${prevShort} · ${cmp.byKey.spending.verdict}`
+                          : `${breakdown.transactionCount || 0} expenses`
+                      }
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Money In"
+                      value={<RollingIDR value={mEval.income} />}
+                      sub={
+                        cmp.byKey.income.percentChange !== null
+                          ? `${cmp.byKey.income.delta >= 0 ? "+" : ""}${cmp.byKey.income.percentChange}% vs ${prevShort} · ${cmp.byKey.income.verdict}`
+                          : "Total income"
+                      }
+                      tone="positive"
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Daily Average"
+                      value={<RollingIDR value={mEval.dailyAvg} />}
+                      sub="Per day"
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Saving Rate"
+                      value={`${cmp.byKey.savingRate.current}%`}
+                      sub={`Prev ${cmp.byKey.savingRate.previous}% · ${cmp.byKey.savingRate.verdict}`}
+                      tone={
+                        cmp.byKey.savingRate.current >= 20
+                          ? "positive"
+                          : cmp.byKey.savingRate.current < 0
+                          ? "negative"
+                          : undefined
+                      }
+                    />
+                  </StaggerItem>
+                </StaggerGroup>
+
+                <div className="grid gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-2">
+                  <OpenSpendingMix
+                    categories={breakdown.categories || []}
+                    title="Essentials vs Food vs Lifestyle"
+                  />
+                  <OpenBudgetPace data={data} />
+                </div>
+
+                <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
+                  {mEval.notes.map((n) => (
+                    <div key={n.title} className="space-y-[5px]">
+                      <p className="text-[13px] leading-[21px] font-semibold">
+                        {n.title}
+                      </p>
+                      <p className="text-[13px] leading-[21px] text-muted-foreground">
+                        {n.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 6: FULL-HEIGHT ZOOM INTO DAILY PACE & EXPENSE SCATTER */}
+            {index === 5 && (
+              <>
+                <div>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    {formatMonthName(data.activeMonth)} · Daily Pacing &amp; Outliers
+                  </p>
+                  <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                    Daily Pace &amp; Large Purchases
+                  </h2>
+                </div>
+
+                <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-2">
+                  <div className="flex min-h-0 flex-col gap-[8px]">
+                    <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                      Daily Spend &amp; Cumulative Curve
+                    </p>
+                    <div className="min-h-0 flex-1">
+                      <DailyCumulativeComboChart transactions={monthTxs} height="fill" />
+                    </div>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {CHART_HEALTH_RULES.dailyPace}
+                    </p>
+                  </div>
+
+                  <div className="flex min-h-0 flex-col gap-[8px]">
+                    <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                      Expense Scatter (Day vs Amount)
+                    </p>
+                    <div className="min-h-0 flex-1">
+                      <MonthlyExpenseScatterChart transactions={monthTxs} height="fill" />
+                    </div>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {CHART_HEALTH_RULES.expenseScatter}
+                    </p>
+                  </div>
+                </div>
+
+                {top3Outliers.length > 0 && (
+                  <StaggerGroup className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-3">
+                    {top3Outliers.map((tx, idx) => (
+                      <StaggerItem key={tx.id}>
+                        <KeynoteStat
+                          label={`#${idx + 1} Largest · ${tx.date}`}
+                          value={<RollingIDR value={tx.amount} />}
+                          sub={`${tx.description || "-"} · ${tx.categoryLabel || tx.category}`}
+                        />
+                      </StaggerItem>
+                    ))}
+                  </StaggerGroup>
+                )}
+              </>
+            )}
+
+            {/* SLIDE 7: FULL-HEIGHT ZOOM INTO CATEGORIES & MOVERS */}
+            {index === 6 && (
+              <>
+                <div>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    {formatMonthName(data.activeMonth)} · Category Breakdown
+                  </p>
+                  <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                    Where Did the Money Go?
+                  </h2>
+                </div>
+
+                <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-12">
+                  <div className="min-h-0 lg:col-span-7">
+                    <CategoryBarChart items={catChartData} fill />
+                  </div>
+
+                  <div className="flex flex-col justify-center space-y-[34px] lg:col-span-5">
+                    <div className="space-y-[8px]">
+                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                        Top Increases vs{" "}
+                        {movers.previousMonth
+                          ? formatMonthName(movers.previousMonth)
+                          : "Last Month"}
+                      </p>
+                      <div className="divide-y divide-border/60">
+                        {movers.increases.map((m) => (
+                          <div
+                            key={m.category}
+                            className="flex justify-between py-[13px] text-[13px] leading-[21px]"
+                          >
+                            <span className="font-medium">{m.label}</span>
+                            <span className="tabular font-semibold text-red-600 dark:text-red-400">
+                              +{fmtIDR(m.delta)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-[8px]">
+                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                        Top Savings
+                      </p>
+                      <div className="divide-y divide-border/60">
+                        {movers.savings.map((m) => (
+                          <div
+                            key={m.category}
+                            className="flex justify-between py-[13px] text-[13px] leading-[21px]"
+                          >
+                            <span className="font-medium">{m.label}</span>
+                            <span className="tabular font-semibold text-emerald-600 dark:text-emerald-400">
+                              -{fmtIDR(Math.abs(m.delta))}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 8: ANNUAL EXECUTIVE SUMMARY */}
+            {index === 7 && (
+              <>
+                <div className="space-y-[13px]">
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Annual Evaluation · {data.activeYear} Full Year
+                  </p>
+                  <p
+                    className={cn(
+                      "tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]",
+                      annual.net >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    )}
+                  >
+                    <RollingIDR value={annual.net} signed />
+                  </p>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Full-Year Net Cashflow · {annual.totalTx} transactions
+                  </p>
+                </div>
+
+                <StaggerGroup className="grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
+                  <StaggerItem>
+                    <KeynoteStat
+                      label={`Income (${data.activeYear})`}
+                      value={<RollingIDR value={annual.income} />}
+                      tone="positive"
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label={`Spending (${data.activeYear})`}
+                      value={<RollingIDR value={annual.spending} />}
+                      sub={`Avg ${fmtIDR(annual.avgMonthly)} / month`}
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Excluded"
+                      value={<RollingIDR value={annual.excluded} />}
+                      sub="Capital & loans"
+                    />
+                  </StaggerItem>
+                </StaggerGroup>
+
+                <div className="grid gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-2">
+                  <OpenSpendingMix
+                    categories={annual.topCategories}
+                    title={`Annual Spending Split (${data.activeYear})`}
+                  />
+                  <div className="grid gap-[13px] sm:grid-cols-2">
+                    {annual.notes.map((n) => (
+                      <div key={n.title} className="space-y-[5px]">
+                        <p className="text-[13px] leading-[21px] font-semibold">
+                          {n.title}
+                        </p>
+                        <p className="text-[13px] leading-[21px] text-muted-foreground">
+                          {n.text}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 9: FULL-HEIGHT ZOOM INTO FULL-YEAR CHARTS */}
+            {index === 8 && (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-[13px]">
+                  <div>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {data.activeYear} Trajectory
+                    </p>
+                    <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                      Full-Year Growth &amp; Activity
+                    </h2>
+                  </div>
+
+                  <ButtonGroup>
+                    <Button
+                      variant={annualChartTab === "growth" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setAnnualChartTab("growth")}
+                    >
+                      Growth Curve
+                    </Button>
+                    <Button
+                      variant={annualChartTab === "combo" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setAnnualChartTab("combo")}
+                    >
+                      Spend vs Activity
+                    </Button>
+                    <Button
+                      variant={annualChartTab === "scatter" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setAnnualChartTab("scatter")}
+                    >
+                      Monthly Scatter
+                    </Button>
+                  </ButtonGroup>
+                </div>
+
+                <div className="min-h-0 flex-1">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={annualChartTab}
+                      initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.98 }}
+                      transition={{ duration: 0.56, ease: APPLE_EASE }}
+                      className="h-full w-full"
+                    >
+                      {annualChartTab === "growth" && (
+                        <CashflowGrowthLineChart months={annual.months} height="fill" />
+                      )}
+                      {annualChartTab === "combo" && (
+                        <SpendVsCountComboChart
+                          months={annual.months}
+                          activeMonth={data.activeMonth}
+                          height="fill"
+                        />
+                      )}
+                      {annualChartTab === "scatter" && (
+                        <AnnualMonthScatterChart months={annual.months} height="fill" />
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                <ChartHealthNote
+                  rule={
+                    annualChartTab === "growth"
+                      ? CHART_HEALTH_RULES.cashflowGrowth
+                      : annualChartTab === "combo"
+                      ? CHART_HEALTH_RULES.spendVsActivity
+                      : CHART_HEALTH_RULES.annualScatter
+                  }
+                  status={
+                    annualChartTab === "growth"
+                      ? annual.net >= 0
+                        ? "healthy"
+                        : "alert"
+                      : undefined
+                  }
+                  badge={
+                    annualChartTab === "growth"
+                      ? annual.net >= 0
+                        ? "Healthy · Full-Year Surplus"
+                        : "Needs Attention · Annual Deficit"
+                      : undefined
+                  }
+                />
+              </>
+            )}
+
+            {/* SLIDE 10: OPEN BALANCE SHEET & ANNUAL TOP CATEGORIES */}
+            {index === 9 && (
+              <>
+                <div>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Balance Sheet &amp; Annual Priorities
+                  </p>
+                  <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                    Accounts &amp; Top Categories
+                  </h2>
+                </div>
+
+                <div className="grid min-h-0 flex-1 gap-[55px] lg:grid-cols-2">
+                  <div className="flex flex-col justify-center space-y-[13px]">
+                    <div className="flex items-baseline justify-between">
+                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                        Account Balances
+                      </p>
+                      <span className="tabular text-[21px] leading-[21px] font-bold">
+                        <RollingIDR value={data.wallets.summary?.totalLiquidCash} />
+                      </span>
+                    </div>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Account</TableHead>
+                          <TableHead className="text-right">Balance</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {wallets.map((w) => (
+                          <TableRow key={w.id}>
+                            <TableCell className="font-medium">{w.name}</TableCell>
+                            <TableCell
+                              className={cn(
+                                "tabular text-right font-medium",
+                                w.balance < 0 && "text-red-600 dark:text-red-400"
+                              )}
+                            >
+                              {fmtIDR(w.balance)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <div className="flex min-h-0 flex-col gap-[13px]">
+                    <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                      Top 5 Spending Categories ({data.activeYear})
+                    </p>
+                    <div className="min-h-0 flex-1">
+                      <CategoryBarChart items={topAnnualCats} fill />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 11: NEXT MONTH ACTION PLAN */}
+            {index === 10 && (
+              <div className="my-auto mx-auto w-full max-w-3xl space-y-[21px]">
+                <div>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Closing Discussion · {formatMonthName(data.activeMonth)}
+                  </p>
+                  <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                    Our Plan for Next Month
+                  </h2>
+                </div>
+
+                <NextMonthPlanCard month={data.activeMonth} />
+              </div>
+            )}
+
+            {/* SLIDE 12: CLOSING PRAYER & THANK YOU */}
+            {index === 11 && (
+              <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[34px] text-center">
+                <StaggerItem>
+                  <p
+                    dir="rtl"
+                    lang="ar"
+                    className="text-[21px] leading-[34px] text-foreground/90 lg:text-[34px] lg:leading-[55px]"
+                  >
+                    الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ
+                  </p>
+                </StaggerItem>
+
+                <StaggerItem className="space-y-[13px]">
+                  <p
+                    dir="rtl"
+                    lang="ar"
+                    className="text-[21px] leading-[34px] text-muted-foreground"
+                  >
+                    اللَّهُمَّ بَارِكْ لَنَا فِيمَا رَزَقْتَنَا وَارْزُقْنَا خَيْرًا مِنْهُ
+                  </p>
+                  <p className="mx-auto max-w-2xl text-[13px] leading-[21px] text-muted-foreground">
+                    &ldquo;O Allah, bless us in what You have provided for us, and grant us gratitude and even better provision ahead.&rdquo;
+                  </p>
+                </StaggerItem>
+
+                <StaggerItem className="w-[55px] border-t border-border/80">
+                  <span className="sr-only">Divider</span>
+                </StaggerItem>
+
+                <StaggerItem className="space-y-[8px]">
+                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                    Thank You.
+                  </h2>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Anderasinggih Financial Report · {formatMonthName(data.activeMonth)}
+                  </p>
+                </StaggerItem>
+              </StaggerGroup>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* Minimal Floating Keynote HUD */}
+      <div className="fixed inset-x-0 bottom-[13px] z-40 flex items-center justify-center px-[13px] opacity-85 transition-opacity hover:opacity-100 sm:bottom-[21px] sm:justify-between sm:px-[34px] sm:opacity-35 lg:px-[55px]">
+        <div className="hidden items-center gap-[5px] sm:flex">
+          {DECK_SLIDES.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => goTo(idx)}
+              aria-label={`Slide ${idx + 1}: ${s.title}`}
+              title={`${idx + 1}. ${s.title}`}
+              className={cn(
+                "h-[5px] cursor-pointer rounded-full transition-all",
+                idx === index
+                  ? "w-[21px] bg-foreground"
+                  : "w-[5px] bg-muted-foreground/40 hover:bg-muted-foreground"
+              )}
+            />
+          ))}
+        </div>
+
+        <ButtonGroup className="bg-background/95 shadow-sm backdrop-blur-xs">
+          <Button variant="outline" size="sm" disabled={index === 0} onClick={goPrev}>
+            Prev
+          </Button>
+          <ButtonGroupText className="tabular bg-background px-[13px] text-[13px] leading-[21px] text-muted-foreground">
+            <span className="hidden sm:inline">{currentMeta.title} · </span>
+            {index + 1} / {DECK_SLIDES.length}
+          </ButtonGroupText>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={index === DECK_SLIDES.length - 1}
+            onClick={goNext}
+          >
+            Next
+          </Button>
+          <Button variant="outline" size="sm" onClick={onToggleTheme}>
+            {isDark ? "Light" : "Dark"}
+          </Button>
+          <Button variant="outline" size="sm" onClick={onExit}>
+            Exit
+          </Button>
+        </ButtonGroup>
+      </div>
+    </div>
+  )
+}

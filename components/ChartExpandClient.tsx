@@ -1,0 +1,708 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
+import { useTheme } from "next-themes"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { PageReveal } from "@/components/MotionPrimitives"
+import {
+  AnnualMonthScatterChart,
+  buildDailySeries,
+  buildGrowthSeries,
+  CashflowGrowthLineChart,
+  CategoryBarChart,
+  DailyCumulativeComboChart,
+  MonthlyExpenseScatterChart,
+  SpendVsCountComboChart,
+} from "@/components/ReportCharts"
+import { ChartHealthNote, MetricCard } from "@/components/ReportSlides"
+import { buildCategoryMovers, CHART_HEALTH_RULES } from "@/lib/analysis"
+import { getDashboard, type DashboardResponse } from "@/lib/api"
+import { fmtIDR, formatMonthName } from "@/lib/format"
+import { useIsClient } from "@/lib/useClient"
+import { cn } from "cn"
+
+const CHART_META: Record<
+  string,
+  { eyebrow: string; title: string; subtitle: string; defaultTab: string }
+> = {
+  "cashflow-growth": {
+    eyebrow: "Growth Analysis",
+    title: "Cashflow Growth (6 Months)",
+    subtitle: "Compare income, spending, and cumulative savings over recent months",
+    defaultTab: "0",
+  },
+  "spend-vs-activity": {
+    eyebrow: "Spending Behavior",
+    title: "Spending vs Activity (6 Months)",
+    subtitle: "Check whether high spending comes from frequent purchases or large tickets",
+    defaultTab: "0",
+  },
+  "daily-pace": {
+    eyebrow: "Monthly Pacing",
+    title: "Daily Pace & Cumulative Spend",
+    subtitle: "Day-by-day spend rate and cumulative total across the month",
+    defaultTab: "1",
+  },
+  "expense-scatter": {
+    eyebrow: "Outlier Audit",
+    title: "Expense Scatter (Day vs Amount)",
+    subtitle: "Inspect every single purchase and review your largest expenses below",
+    defaultTab: "1",
+  },
+  "monthly-categories": {
+    eyebrow: "Category Audit",
+    title: "Monthly Category Breakdown",
+    subtitle: "Full list of spending categories and average cost per transaction",
+    defaultTab: "1",
+  },
+  "annual-growth": {
+    eyebrow: "Full-Year Growth",
+    title: "Full-Year Cashflow Growth",
+    subtitle: "12-month trajectory of money in, living spend, and cumulative net savings",
+    defaultTab: "2",
+  },
+  "annual-spend-vs-activity": {
+    eyebrow: "Annual Frequency",
+    title: "Monthly Spend vs Activity",
+    subtitle: "Compare monthly spending against transaction volume across the year",
+    defaultTab: "2",
+  },
+  "annual-scatter": {
+    eyebrow: "Correlation View",
+    title: "Monthly Scatter (Count vs Spend)",
+    subtitle: "See how purchase count relates to total monthly spend across all months",
+    defaultTab: "2",
+  },
+  "top-categories": {
+    eyebrow: "Annual Categories",
+    title: "Annual Spending Categories",
+    subtitle: "Complete breakdown of categories across the full year",
+    defaultTab: "2",
+  },
+  "category-movers": {
+    eyebrow: "Month-over-Month Audit",
+    title: "Category Increases & Savings",
+    subtitle: "Compare every spending category against the previous month",
+    defaultTab: "1",
+  },
+}
+
+export function ChartExpandClient({ slug }: { slug: string }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const monthParam = searchParams.get("month") || ""
+  const fromTab = searchParams.get("fromTab") || CHART_META[slug]?.defaultTab || "0"
+
+  const { resolvedTheme, setTheme } = useTheme()
+  const mounted = useIsClient()
+  const isDark = mounted && resolvedTheme === "dark"
+
+  const [data, setData] = useState<DashboardResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(
+    async (forceFresh = false, silent = false) => {
+      try {
+        if (!silent) setLoading(true)
+        setError(null)
+        const dash = await getDashboard(monthParam || undefined, forceFresh)
+        setData(dash)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load chart data")
+      } finally {
+        if (!silent) setLoading(false)
+      }
+    },
+    [monthParam]
+  )
+
+  useEffect(() => {
+    const startId = window.setTimeout(() => {
+      void load(false)
+    }, 0)
+    const id = window.setInterval(() => {
+      void load(false, true)
+    }, 60_000)
+    return () => {
+      window.clearTimeout(startId)
+      window.clearInterval(id)
+    }
+  }, [load])
+
+  const meta = CHART_META[slug] || {
+    eyebrow: "Chart Analysis",
+    title: "Detailed Breakdown",
+    subtitle: "Interactive financial analysis",
+    defaultTab: "0",
+  }
+
+  const backHref = `/?tab=${encodeURIComponent(fromTab)}${
+    monthParam ? `&month=${encodeURIComponent(monthParam)}` : ""
+  }`
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="w-full px-[13px] py-[13px] pb-[34px] sm:px-[21px] sm:py-[21px] lg:px-[34px]">
+        <header className="mb-[21px] flex flex-wrap items-center justify-between gap-[13px]">
+          <div className="flex items-center gap-[13px]">
+            <Link href={backHref}>
+              <Button variant="outline" size="sm">
+                Back
+              </Button>
+            </Link>
+            <div>
+              <p className="text-[13px] leading-[21px] text-muted-foreground">
+                {meta.eyebrow}
+              </p>
+              <h1 className="text-[21px] leading-[21px] font-bold tracking-tight">
+                {meta.title}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-[8px]">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTheme(isDark ? "light" : "dark")}
+              aria-label="Toggle theme"
+            >
+              {isDark ? "Light" : "Dark"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => load(true)}
+              disabled={loading}
+            >
+              {loading ? "Syncing" : "Refresh"}
+            </Button>
+          </div>
+        </header>
+
+        {error && (
+          <div className="mb-[13px] rounded-[8px] border border-destructive/40 bg-destructive/10 px-[13px] py-[8px] text-[13px] leading-[21px] text-destructive">
+            {error}
+          </div>
+        )}
+
+        {!data ? (
+          <div className="py-[89px] text-center text-[13px] leading-[21px] text-muted-foreground">
+            Loading chart analysis...
+          </div>
+        ) : (
+          <PageReveal zoom>
+            <ExpandedBody
+              slug={slug}
+              subtitle={meta.subtitle}
+              data={data}
+              onJumpTransactions={(catKey) =>
+                router.push(
+                  `/?tab=3&month=${encodeURIComponent(data.activeMonth)}&category=${encodeURIComponent(catKey)}`
+                )
+              }
+            />
+          </PageReveal>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ExpandedBody({
+  slug,
+  subtitle,
+  data,
+  onJumpTransactions,
+}: {
+  slug: string
+  subtitle: string
+  data: DashboardResponse
+  onJumpTransactions: (catKey: string) => void
+}) {
+  const allMonths = [...(data.monthlyBreakdowns || [])].sort((a, b) =>
+    a.month.localeCompare(b.month)
+  )
+  const recent6 = allMonths.slice(-6)
+  const monthTxs = data.selectedMonthSummary.transactions || []
+
+  if (
+    slug === "cashflow-growth" ||
+    slug === "spend-vs-activity" ||
+    slug === "annual-growth" ||
+    slug === "annual-spend-vs-activity" ||
+    slug === "annual-scatter"
+  ) {
+    const scope =
+      slug === "cashflow-growth" || slug === "spend-vs-activity" ? recent6 : allMonths
+    const series = buildGrowthSeries(scope)
+    const totalIncome = series.reduce((a, b) => a + b.income, 0)
+    const totalSpend = series.reduce((a, b) => a + b.spending, 0)
+    const net = totalIncome - totalSpend
+    const totalTx = series.reduce((a, b) => a + b.txCount, 0)
+    const avgTicket = totalTx > 0 ? Math.round(totalSpend / totalTx) : 0
+    const saveRate = totalIncome > 0 ? Math.round((net / totalIncome) * 100) : null
+    const peak = [...series].sort((a, b) => b.spending - a.spending)[0]
+
+    return (
+      <div className="space-y-[21px]">
+        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label="Total Income"
+            value={fmtIDR(totalIncome)}
+            note={`${series.length} months`}
+            tone="positive"
+          />
+          <MetricCard
+            label="Total Spending"
+            value={fmtIDR(totalSpend)}
+            note={peak ? `Peak: ${peak.fullName}` : "-"}
+          />
+          <MetricCard
+            label="Net Cashflow"
+            value={fmtIDR(net)}
+            note={saveRate != null ? `${saveRate}% saving rate` : "No income recorded"}
+            tone={net >= 0 ? "positive" : "negative"}
+          />
+          <MetricCard
+            label="Avg per Expense"
+            value={fmtIDR(avgTicket)}
+            note={`${totalTx} expense transactions`}
+          />
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{formatMonthName(data.activeMonth)} Context</CardTitle>
+            <CardDescription>{subtitle}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {(slug === "cashflow-growth" || slug === "annual-growth") && (
+              <>
+                <CashflowGrowthLineChart months={scope} height={377} />
+                <ChartHealthNote
+                  rule={CHART_HEALTH_RULES.cashflowGrowth}
+                  status={net >= 0 ? "healthy" : "alert"}
+                  badge={net >= 0 ? "Healthy · Net Surplus" : "Watch · Net Outflow"}
+                />
+              </>
+            )}
+            {(slug === "spend-vs-activity" || slug === "annual-spend-vs-activity") && (
+              <>
+                <SpendVsCountComboChart
+                  months={scope}
+                  activeMonth={data.activeMonth}
+                  height={377}
+                />
+                <ChartHealthNote rule={CHART_HEALTH_RULES.spendVsActivity} />
+              </>
+            )}
+            {slug === "annual-scatter" && (
+              <>
+                <AnnualMonthScatterChart months={scope} height={377} />
+                <ChartHealthNote rule={CHART_HEALTH_RULES.annualScatter} />
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Month</TableHead>
+              <TableHead className="text-right">Income</TableHead>
+              <TableHead className="text-right">Spending</TableHead>
+              <TableHead className="text-right">Net Balance</TableHead>
+              <TableHead className="text-right">Cumulative Net</TableHead>
+              <TableHead className="text-right">Expenses</TableHead>
+              <TableHead className="text-right">Avg Ticket</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {series.map((row) => (
+              <TableRow key={row.month}>
+                <TableCell className="font-medium">{row.fullName}</TableCell>
+                <TableCell className="tabular text-right text-emerald-600 dark:text-emerald-400">
+                  {fmtIDR(row.income)}
+                </TableCell>
+                <TableCell className="tabular text-right">{fmtIDR(row.spending)}</TableCell>
+                <TableCell
+                  className={cn(
+                    "tabular text-right font-medium",
+                    row.net >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  )}
+                >
+                  {fmtIDR(row.net)}
+                </TableCell>
+                <TableCell className="tabular text-right text-muted-foreground">
+                  {fmtIDR(row.cumulativeNet)}
+                </TableCell>
+                <TableCell className="tabular text-right">{row.txCount}x</TableCell>
+                <TableCell className="tabular text-right text-muted-foreground">
+                  {fmtIDR(row.avgTicket)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    )
+  }
+
+  if (slug === "daily-pace") {
+    const daily = buildDailySeries(monthTxs)
+    const activeDays = daily.filter((d) => d.dailySpend > 0)
+    const total = daily.length ? daily[daily.length - 1].cumulativeSpend : 0
+    const avgDay = activeDays.length ? Math.round(total / activeDays.length) : 0
+    const peak = [...daily].sort((a, b) => b.dailySpend - a.dailySpend)[0]
+
+    return (
+      <div className="space-y-[21px]">
+        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label="Month Cumulative"
+            value={fmtIDR(total)}
+            note={formatMonthName(data.activeMonth)}
+          />
+          <MetricCard
+            label="Active Spend Days"
+            value={`${activeDays.length} days`}
+            note={`Out of ${daily.length} days tracked`}
+          />
+          <MetricCard
+            label="Avg on Spend Days"
+            value={fmtIDR(avgDay)}
+            note="Excluding zero-spend days"
+          />
+          <MetricCard
+            label="Biggest Day"
+            value={peak ? fmtIDR(peak.dailySpend) : "-"}
+            note={peak ? `Day ${peak.day}` : "-"}
+          />
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{formatMonthName(data.activeMonth)} Daily Pace</CardTitle>
+            <CardDescription>{subtitle}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DailyCumulativeComboChart transactions={monthTxs} height={377} />
+            <ChartHealthNote rule={CHART_HEALTH_RULES.dailyPace} />
+          </CardContent>
+        </Card>
+
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Day</TableHead>
+              <TableHead className="text-right">Transactions</TableHead>
+              <TableHead className="text-right">Daily Spend</TableHead>
+              <TableHead className="text-right">Cumulative Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {activeDays.map((d) => (
+              <TableRow key={d.day}>
+                <TableCell className="tabular font-medium">
+                  Day {d.day} ({d.date})
+                </TableCell>
+                <TableCell className="tabular text-right">{d.count}x</TableCell>
+                <TableCell className="tabular text-right">{fmtIDR(d.dailySpend)}</TableCell>
+                <TableCell className="tabular text-right text-muted-foreground">
+                  {fmtIDR(d.cumulativeSpend)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    )
+  }
+
+  if (slug === "expense-scatter") {
+    const expenses = monthTxs
+      .filter((t) => t.type === "expense" && !t.excludedFromReports)
+      .sort((a, b) => Number(b.amount) - Number(a.amount))
+    const total = expenses.reduce((acc, t) => acc + Number(t.amount || 0), 0)
+    const avg = expenses.length ? Math.round(total / expenses.length) : 0
+    const largest = expenses[0]
+    const aboveAvg = expenses.filter((t) => Number(t.amount) > avg).length
+
+    return (
+      <div className="space-y-[21px]">
+        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label="Expenses Plotted"
+            value={`${expenses.length}`}
+            note={formatMonthName(data.activeMonth)}
+          />
+          <MetricCard
+            label="Average Expense"
+            value={fmtIDR(avg)}
+            note="Mean purchase amount"
+          />
+          <MetricCard
+            label="Largest Purchase"
+            value={largest ? fmtIDR(largest.amount) : "-"}
+            note={largest ? largest.description || largest.categoryLabel || "-" : "-"}
+          />
+          <MetricCard
+            label="Above Average"
+            value={`${aboveAvg} items`}
+            note="Purchases above monthly mean"
+          />
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{formatMonthName(data.activeMonth)} Scatter Audit</CardTitle>
+            <CardDescription>{subtitle}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MonthlyExpenseScatterChart transactions={monthTxs} height={377} />
+            <ChartHealthNote rule={CHART_HEALTH_RULES.expenseScatter} />
+          </CardContent>
+        </Card>
+
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Note</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Account</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {expenses.map((tx) => (
+              <TableRow key={tx.id}>
+                <TableCell className="tabular text-muted-foreground">{tx.date}</TableCell>
+                <TableCell className="font-medium">{tx.description || "-"}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {tx.categoryLabel || tx.category}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {tx.cardName || "Manual / BCA"}
+                </TableCell>
+                <TableCell className="tabular text-right font-medium text-red-600 dark:text-red-400">
+                  -{fmtIDR(tx.amount)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    )
+  }
+
+  if (slug === "category-movers") {
+    const movers = buildCategoryMovers(data)
+    const prevName = movers.previousMonth ? formatMonthName(movers.previousMonth) : "Last Month"
+    const topInc = movers.increases[0]
+    const topSav = movers.savings[0]
+    const netDelta = Number(data.selectedBreakdown.changeAmount || 0)
+
+    return (
+      <div className="space-y-[21px]">
+        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label={formatMonthName(data.activeMonth)}
+            value={fmtIDR(data.selectedBreakdown.total)}
+            note="Total spending this month"
+          />
+          <MetricCard
+            label={prevName}
+            value={fmtIDR(data.selectedBreakdown.previousTotal)}
+            note="Previous month total"
+          />
+          <MetricCard
+            label="Biggest Increase"
+            value={topInc ? `+${fmtIDR(topInc.delta)}` : "-"}
+            note={topInc ? topInc.label : "No increases"}
+            tone={topInc ? "negative" : undefined}
+          />
+          <MetricCard
+            label="Biggest Saving"
+            value={topSav ? `-${fmtIDR(Math.abs(topSav.delta))}` : "-"}
+            note={topSav ? topSav.label : netDelta < 0 ? "Overall down" : "No drops"}
+            tone={topSav ? "positive" : undefined}
+          />
+        </div>
+
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Category</TableHead>
+              <TableHead className="text-right">{prevName}</TableHead>
+              <TableHead className="text-right">{formatMonthName(data.activeMonth)}</TableHead>
+              <TableHead className="text-right">Difference</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {movers.allMovers.map((m) => (
+              <TableRow
+                key={m.category}
+                className="cursor-pointer"
+                onClick={() => onJumpTransactions(m.category)}
+              >
+                <TableCell className="font-medium">{m.label}</TableCell>
+                <TableCell className="tabular text-right text-muted-foreground">
+                  {fmtIDR(m.previous)}
+                </TableCell>
+                <TableCell className="tabular text-right font-medium">
+                  {fmtIDR(m.current)}
+                </TableCell>
+                <TableCell
+                  className={cn(
+                    "tabular text-right font-medium",
+                    m.delta > 0 && "text-red-600 dark:text-red-400",
+                    m.delta < 0 && "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}
+                  {fmtIDR(Math.abs(m.delta))}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    )
+  }
+
+  // Monthly or Annual category breakdown
+  const isAnnual = slug === "top-categories"
+  let catRows: {
+    category: string
+    label: string
+    amount: number
+    count: number
+    sharePercent: number
+  }[] = []
+
+  if (isAnnual) {
+    const map = new Map<
+      string,
+      { category: string; label: string; amount: number; count: number }
+    >()
+    allMonths.forEach((m) => {
+      ;(m.categories || []).forEach((c) => {
+        const prev = map.get(c.category) || {
+          category: c.category,
+          label: c.categoryLabel || c.category,
+          amount: 0,
+          count: 0,
+        }
+        prev.amount += Number(c.amount || 0)
+        prev.count += Number(c.count || 0)
+        map.set(c.category, prev)
+      })
+    })
+    const grandTotal = [...map.values()].reduce((a, b) => a + b.amount, 0) || 1
+    catRows = [...map.values()]
+      .sort((a, b) => b.amount - a.amount)
+      .map((c) => ({
+        ...c,
+        sharePercent: Number(((c.amount / grandTotal) * 100).toFixed(1)),
+      }))
+  } else {
+    catRows = (data.selectedBreakdown.categories || []).map((c) => ({
+      category: c.category,
+      label: c.categoryLabel || c.category,
+      amount: Number(c.amount || 0),
+      count: Number(c.count || 0),
+      sharePercent: Number(c.sharePercent || 0),
+    }))
+  }
+
+  const totalCatSpend = catRows.reduce((a, b) => a + b.amount, 0)
+  const top = catRows[0]
+  const top3Share = catRows
+    .slice(0, 3)
+    .reduce((a, b) => a + b.sharePercent, 0)
+    .toFixed(1)
+
+  return (
+    <div className="space-y-[21px]">
+      <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          label="Total Spend"
+          value={fmtIDR(totalCatSpend)}
+          note={isAnnual ? `${data.activeYear} full year` : formatMonthName(data.activeMonth)}
+        />
+        <MetricCard
+          label="Top Category"
+          value={top ? top.label : "-"}
+          note={top ? fmtIDR(top.amount) : "-"}
+        />
+        <MetricCard
+          label="Top 3 Share"
+          value={`${top3Share}%`}
+          note="Concentration of top 3 needs"
+        />
+        <MetricCard
+          label="Categories Active"
+          value={`${catRows.length}`}
+          note="Click any row or bar to filter"
+        />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{isAnnual ? `${data.activeYear} Categories` : `${formatMonthName(data.activeMonth)} Categories`}</CardTitle>
+          <CardDescription>{subtitle}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CategoryBarChart items={catRows} onSelect={onJumpTransactions} />
+        </CardContent>
+      </Card>
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Category</TableHead>
+            <TableHead className="text-right">Transactions</TableHead>
+            <TableHead className="text-right">Total Spent</TableHead>
+            <TableHead className="text-right">Avg per Tx</TableHead>
+            <TableHead className="text-right">Share</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {catRows.map((c) => (
+            <TableRow
+              key={c.category}
+              className="cursor-pointer"
+              onClick={() => onJumpTransactions(c.category)}
+            >
+              <TableCell className="font-medium">{c.label}</TableCell>
+              <TableCell className="tabular text-right">{c.count}x</TableCell>
+              <TableCell className="tabular text-right font-medium">
+                {fmtIDR(c.amount)}
+              </TableCell>
+              <TableCell className="tabular text-right text-muted-foreground">
+                {fmtIDR(c.count > 0 ? Math.round(c.amount / c.count) : 0)}
+              </TableCell>
+              <TableCell className="tabular text-right">{c.sharePercent}%</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
