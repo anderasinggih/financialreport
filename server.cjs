@@ -1,4 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+process.env.NODE_ENV = "production"
+process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || "2"
+
 const http = require("node:http")
 const { parse } = require("node:url")
 const next = require("next")
