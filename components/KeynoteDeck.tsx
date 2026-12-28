@@ -5,14 +5,6 @@ import { AnimatePresence, motion } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   APPLE_EASE,
   APPLE_EXIT_EASE,
   StaggerGroup,
@@ -21,9 +13,11 @@ import {
 import { NextMonthPlanCard } from "@/components/NextMonthPlanCard"
 import {
   AnnualMonthScatterChart,
+  BalanceSheetChart,
   buildGrowthSeries,
   CashflowGrowthLineChart,
   CategoryBarChart,
+  CategoryDonutChart,
   DailyCumulativeComboChart,
   MonthlyExpenseScatterChart,
   SpendVsCountComboChart,
@@ -36,7 +30,9 @@ import {
   buildMonthComparison,
   buildMonthlyEvaluation,
   buildSpendingMix,
+  buildWrappedHighlights,
   CHART_HEALTH_RULES,
+  evaluateBalanceSheetHealth,
   extractBudgetStatus,
 } from "@/lib/analysis"
 import { ChartHealthNote } from "@/components/ReportSlides"
@@ -55,6 +51,8 @@ interface DeckSlideMeta {
 const DECK_SLIDES: DeckSlideMeta[] = [
   { id: "intro", title: "Welcome", kind: "slide" },
   { id: "opening-prayer", title: "Opening Prayer", kind: "slide" },
+  { id: "monthly-wrapped", title: "Monthly Wrapped", kind: "zoom" },
+  { id: "annual-wrapped", title: "Year Wrapped", kind: "zoom" },
   { id: "cover", title: "Executive Snapshot", kind: "slide" },
   { id: "zoom-cashflow", title: "Cashflow Growth", kind: "zoom" },
   { id: "monthly-overview", title: "Monthly Breakdown", kind: "slide" },
@@ -62,7 +60,7 @@ const DECK_SLIDES: DeckSlideMeta[] = [
   { id: "zoom-categories", title: "Spending & Movers", kind: "zoom" },
   { id: "annual-overview", title: "Annual Summary", kind: "slide" },
   { id: "zoom-annual", title: "Full-Year Trajectory", kind: "zoom" },
-  { id: "balance-sheet", title: "Accounts & Top Needs", kind: "slide" },
+  { id: "balance-sheet", title: "Balance Sheet & Top Needs", kind: "slide" },
   { id: "action-plan", title: "Next Month Plan", kind: "slide" },
   { id: "closing", title: "Closing", kind: "slide" },
 ]
@@ -311,6 +309,8 @@ export function KeynoteDeck({
   const execNotes = useMemo(() => buildExecutiveNotes(data), [data])
   const annual = useMemo(() => buildAnnualEvaluation(data), [data])
   const movers = useMemo(() => buildCategoryMovers(data), [data])
+  const wrapped = useMemo(() => buildWrappedHighlights(data), [data])
+  const balanceHealth = useMemo(() => evaluateBalanceSheetHealth(data), [data])
   const recent6 = useMemo(
     () =>
       [...(data.monthlyBreakdowns || [])]
@@ -445,8 +445,219 @@ export function KeynoteDeck({
               </StaggerGroup>
             )}
 
-            {/* SLIDE 3: COVER / EXECUTIVE SNAPSHOT */}
+            {/* SLIDE 3: MONTHLY WRAPPED HIGHLIGHTS */}
             {index === 2 && (
+              <>
+                <div className="space-y-[8px]">
+                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                    {formatMonthName(data.activeMonth)} · Monthly Wrapped
+                  </p>
+                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                    {wrapped.topCategory
+                      ? `${wrapped.topCategory.label} led at ${wrapped.topCategory.sharePercent}%.`
+                      : `Your ${formatMonthName(data.activeMonth)} Story`}
+                  </h2>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    {wrapped.topCategory
+                      ? `${fmtIDR(wrapped.topCategory.amount)} across ${wrapped.topCategory.count} transactions · Saving rate ${cmp.byKey.savingRate.current}% (${cmp.byKey.savingRate.verdict})`
+                      : `Real highlights from ${formatMonthName(data.activeMonth)} Worthful activity`}
+                  </p>
+                </div>
+
+                <StaggerGroup className="grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="#1 Repeat Purchase"
+                      value={wrapped.topRepeatItem ? `${wrapped.topRepeatItem.count}x` : "-"}
+                      sub={
+                        wrapped.topRepeatItem
+                          ? `${wrapped.topRepeatItem.label} · Total ${fmtIDR(wrapped.topRepeatItem.totalAmount)}`
+                          : "No repeated note recorded"
+                      }
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Single Largest Buy"
+                      value={
+                        wrapped.biggestSingleBuy ? (
+                          <RollingIDR value={wrapped.biggestSingleBuy.amount} />
+                        ) : (
+                          "-"
+                        )
+                      }
+                      sub={
+                        wrapped.biggestSingleBuy
+                          ? `${wrapped.biggestSingleBuy.label} · ${wrapped.biggestSingleBuy.date}`
+                          : "No expenses recorded"
+                      }
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KeynoteStat
+                      label="Primary Account"
+                      value={wrapped.topWallet ? `${wrapped.topWallet.sharePercent}%` : "-"}
+                      sub={
+                        wrapped.topWallet
+                          ? `${wrapped.topWallet.name} · ${wrapped.topWallet.count}x (${fmtIDR(wrapped.topWallet.totalAmount)})`
+                          : "No account activity"
+                      }
+                    />
+                  </StaggerItem>
+                </StaggerGroup>
+
+                <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Zero-Spend Days
+                    </p>
+                    <p className="tabular text-[21px] leading-[29px] font-bold text-emerald-600 dark:text-emerald-400">
+                      {wrapped.zeroSpendDays} of {wrapped.trackedDays} days
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      Days with no counted expenses
+                    </p>
+                  </div>
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Weekday vs Weekend
+                    </p>
+                    <p className="tabular text-[21px] leading-[29px] font-bold">
+                      {wrapped.weekdayPercent}% / {wrapped.weekendPercent}%
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {fmtIDR(wrapped.weekdaySpend)} Mon–Fri · {fmtIDR(wrapped.weekendSpend)} Sat–Sun
+                    </p>
+                  </div>
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      vs {prevShort} Spending
+                    </p>
+                    <p
+                      className={cn(
+                        "tabular text-[21px] leading-[29px] font-bold",
+                        cmp.byKey.spending.better === true &&
+                          "text-emerald-600 dark:text-emerald-400",
+                        cmp.byKey.spending.better === false &&
+                          "text-red-600 dark:text-red-400"
+                      )}
+                    >
+                      {cmp.byKey.spending.verdict}
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {cmp.byKey.spending.percentChange !== null
+                        ? `${cmp.byKey.spending.delta >= 0 ? "+" : ""}${cmp.byKey.spending.percentChange}% (${fmtIDR(Math.abs(cmp.byKey.spending.delta))})`
+                        : "First comparison month"}
+                    </p>
+                  </div>
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Balance Health
+                    </p>
+                    <p
+                      className={cn(
+                        "text-[21px] leading-[29px] font-bold",
+                        balanceHealth.status === "healthy"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-amber-600 dark:text-amber-400"
+                      )}
+                    >
+                      {balanceHealth.status === "healthy" ? "Healthy" : "Watch"}
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {balanceHealth.positiveCount} positive · {balanceHealth.negativeCount} negative accounts
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 4: YEAR WRAPPED HIGHLIGHTS */}
+            {index === 3 && (
+              <>
+                <div className="space-y-[8px]">
+                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                    {data.activeYear} · Year in Review Wrapped
+                  </p>
+                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                    {wrapped.surplusMonths} of {wrapped.activeMonthsCount} months ended in surplus.
+                  </h2>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    Full-year net balance{" "}
+                    <span className="font-semibold text-foreground">
+                      {fmtIDR(annual.net)}
+                    </span>{" "}
+                    across {annual.totalTx} counted transactions
+                  </p>
+                </div>
+
+                <div className="grid min-h-0 flex-1 items-center gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-12">
+                  <div className="min-w-0 lg:col-span-6">
+                    <p className="mb-[13px] text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                      {data.activeYear} Spending Share (Top Categories)
+                    </p>
+                    <CategoryDonutChart
+                      items={wrapped.topAnnualCategories}
+                      centerLabel={`${data.activeYear} Spend`}
+                    />
+                  </div>
+
+                  <div className="flex flex-col justify-center space-y-[21px] lg:col-span-6">
+                    <StaggerGroup className="grid gap-[21px] sm:grid-cols-2">
+                      <StaggerItem>
+                        <KeynoteStat
+                          label="Heaviest Month"
+                          value={
+                            wrapped.peakMonth
+                              ? formatMonthName(wrapped.peakMonth.month)
+                              : "-"
+                          }
+                          sub={wrapped.peakMonth ? fmtIDR(wrapped.peakMonth.total) : "-"}
+                        />
+                      </StaggerItem>
+                      <StaggerItem>
+                        <KeynoteStat
+                          label="Lightest Month"
+                          value={
+                            wrapped.calmestMonth
+                              ? formatMonthName(wrapped.calmestMonth.month)
+                              : "-"
+                          }
+                          sub={
+                            wrapped.calmestMonth ? fmtIDR(wrapped.calmestMonth.total) : "-"
+                          }
+                          tone="positive"
+                        />
+                      </StaggerItem>
+                    </StaggerGroup>
+
+                    <div className="space-y-[8px] border-t border-border/60 pt-[13px]">
+                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                        Top 3 Priorities of {data.activeYear}
+                      </p>
+                      <div className="divide-y divide-border/60">
+                        {wrapped.topAnnualCategories.slice(0, 3).map((cat, idx) => (
+                          <div
+                            key={cat.category}
+                            className="flex items-center justify-between py-[8px] text-[13px] leading-[21px]"
+                          >
+                            <span className="font-medium">
+                              #{idx + 1} {cat.label}
+                            </span>
+                            <span className="tabular text-muted-foreground">
+                              {fmtIDR(cat.amount)} · {cat.sharePercent}% ({cat.count}x)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* SLIDE 5: COVER / EXECUTIVE SNAPSHOT */}
+            {index === 4 && (
               <>
                 <div className="space-y-[13px]">
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -509,8 +720,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 4: FULL-BLEED ZOOM INTO 6-MONTH CASHFLOW GROWTH */}
-            {index === 3 && (
+            {/* SLIDE 6: FULL-BLEED ZOOM INTO 6-MONTH CASHFLOW GROWTH */}
+            {index === 5 && (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-[13px]">
                   <div>
@@ -551,8 +762,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 5: MONTHLY BREAKDOWN (OPEN CANVAS) */}
-            {index === 4 && (
+            {/* SLIDE 7: MONTHLY BREAKDOWN (OPEN CANVAS) */}
+            {index === 6 && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -633,8 +844,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 6: FULL-HEIGHT ZOOM INTO DAILY PACE & EXPENSE SCATTER */}
-            {index === 5 && (
+            {/* SLIDE 8: FULL-HEIGHT ZOOM INTO DAILY PACE & EXPENSE SCATTER */}
+            {index === 7 && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -687,8 +898,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 7: FULL-HEIGHT ZOOM INTO CATEGORIES & MOVERS */}
-            {index === 6 && (
+            {/* SLIDE 9: FULL-HEIGHT ZOOM INTO CATEGORIES & MOVERS */}
+            {index === 8 && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -750,8 +961,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 8: ANNUAL EXECUTIVE SUMMARY */}
-            {index === 7 && (
+            {/* SLIDE 10: ANNUAL EXECUTIVE SUMMARY */}
+            {index === 9 && (
               <>
                 <div className="space-y-[13px]">
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -817,8 +1028,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 9: FULL-HEIGHT ZOOM INTO FULL-YEAR CHARTS */}
-            {index === 8 && (
+            {/* SLIDE 11: FULL-HEIGHT ZOOM INTO FULL-YEAR CHARTS */}
+            {index === 10 && (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-[13px]">
                   <div>
@@ -908,54 +1119,34 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 10: OPEN BALANCE SHEET & ANNUAL TOP CATEGORIES */}
-            {index === 9 && (
+            {/* SLIDE 12: OPEN BALANCE SHEET & ANNUAL TOP CATEGORIES */}
+            {index === 11 && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Balance Sheet &amp; Annual Priorities
                   </p>
                   <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
-                    Accounts &amp; Top Categories
+                    Balance Sheet (Neraca) &amp; Top Needs
                   </h2>
                 </div>
 
-                <div className="grid min-h-0 flex-1 gap-[55px] lg:grid-cols-2">
-                  <div className="flex flex-col justify-center space-y-[13px]">
-                    <div className="flex items-baseline justify-between">
-                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                        Account Balances
-                      </p>
-                      <span className="tabular text-[21px] leading-[21px] font-bold">
-                        <RollingIDR value={data.wallets.summary?.totalLiquidCash} />
-                      </span>
-                    </div>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Account</TableHead>
-                          <TableHead className="text-right">Balance</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {wallets.map((w) => (
-                          <TableRow key={w.id}>
-                            <TableCell className="font-medium">{w.name}</TableCell>
-                            <TableCell
-                              className={cn(
-                                "tabular text-right font-medium",
-                                w.balance < 0 && "text-red-600 dark:text-red-400"
-                              )}
-                            >
-                              {fmtIDR(w.balance)}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-2">
+                  <div className="flex min-w-0 flex-col justify-center space-y-[13px]">
+                    <BalanceSheetChart
+                      wallets={wallets}
+                      assets={balanceHealth.assets}
+                      liabilities={balanceHealth.liabilities}
+                      netWorth={balanceHealth.netWorth}
+                    />
+                    <ChartHealthNote
+                      rule={balanceHealth.rule}
+                      status={balanceHealth.status}
+                      badge={balanceHealth.badge}
+                    />
                   </div>
 
-                  <div className="flex min-h-0 flex-col gap-[13px]">
+                  <div className="flex min-h-0 min-w-0 flex-col gap-[13px]">
                     <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
                       Top 5 Spending Categories ({data.activeYear})
                     </p>
@@ -967,8 +1158,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 11: NEXT MONTH ACTION PLAN */}
-            {index === 10 && (
+            {/* SLIDE 13: NEXT MONTH ACTION PLAN */}
+            {index === 12 && (
               <div className="my-auto mx-auto w-full max-w-3xl space-y-[21px]">
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -983,8 +1174,8 @@ export function KeynoteDeck({
               </div>
             )}
 
-            {/* SLIDE 12: CLOSING PRAYER & THANK YOU */}
-            {index === 11 && (
+            {/* SLIDE 14: CLOSING PRAYER & THANK YOU */}
+            {index === 13 && (
               <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[34px] text-center">
                 <StaggerItem>
                   <p

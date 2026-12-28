@@ -571,6 +571,182 @@ export function evaluateBalanceSheetHealth(data: DashboardResponse): {
   }
 }
 
+export interface WrappedHighlights {
+  topCategory: {
+    label: string
+    amount: number
+    sharePercent: number
+    count: number
+  } | null
+  topRepeatItem: {
+    label: string
+    count: number
+    totalAmount: number
+  } | null
+  biggestSingleBuy: {
+    label: string
+    amount: number
+    date: string
+    categoryLabel: string
+  } | null
+  topWallet: {
+    name: string
+    totalAmount: number
+    sharePercent: number
+    count: number
+  } | null
+  zeroSpendDays: number
+  trackedDays: number
+  weekendSpend: number
+  weekdaySpend: number
+  weekendPercent: number
+  weekdayPercent: number
+  surplusMonths: number
+  activeMonthsCount: number
+  peakMonth: { month: string; total: number } | null
+  calmestMonth: { month: string; total: number } | null
+  topAnnualCategories: {
+    category: string
+    label: string
+    amount: number
+    sharePercent: number
+    count: number
+  }[]
+}
+
+export function buildWrappedHighlights(data: DashboardResponse): WrappedHighlights {
+  const monthTxs = (data.selectedMonthSummary.transactions || []).filter(
+    (t) => t.type === "expense" && !t.excludedFromReports
+  )
+  const totalMonthSpend = monthTxs.reduce((acc, t) => acc + Number(t.amount || 0), 0)
+
+  const topCatRaw = data.selectedBreakdown.categories?.[0]
+  const topCategory = topCatRaw
+    ? {
+        label: topCatRaw.categoryLabel || topCatRaw.category,
+        amount: Number(topCatRaw.amount || 0),
+        sharePercent: Number(topCatRaw.sharePercent || 0),
+        count: Number(topCatRaw.count || 0),
+      }
+    : null
+
+  // Most repeated purchase note
+  const noteMap = new Map<string, { label: string; count: number; totalAmount: number }>()
+  monthTxs.forEach((tx) => {
+    const raw = (tx.description || "").trim()
+    if (!raw || raw === "-") return
+    const key = raw.toLowerCase()
+    const prev = noteMap.get(key) || { label: raw, count: 0, totalAmount: 0 }
+    prev.count += 1
+    prev.totalAmount += Number(tx.amount || 0)
+    noteMap.set(key, prev)
+  })
+  const topRepeatItem =
+    [...noteMap.values()].sort(
+      (a, b) => b.count - a.count || b.totalAmount - a.totalAmount
+    )[0] || null
+
+  // Biggest single purchase
+  const sortedByAmt = [...monthTxs].sort((a, b) => Number(b.amount) - Number(a.amount))
+  const biggestSingleBuy = sortedByAmt[0]
+    ? {
+        label: sortedByAmt[0].description?.trim() || sortedByAmt[0].categoryLabel || "-",
+        amount: Number(sortedByAmt[0].amount || 0),
+        date: sortedByAmt[0].date,
+        categoryLabel: sortedByAmt[0].categoryLabel || sortedByAmt[0].category,
+      }
+    : null
+
+  // Top payment wallet
+  const walletMap = new Map<string, { name: string; totalAmount: number; count: number }>()
+  monthTxs.forEach((tx) => {
+    const name = tx.cardName || "Manual / BCA"
+    const prev = walletMap.get(name) || { name, totalAmount: 0, count: 0 }
+    prev.totalAmount += Number(tx.amount || 0)
+    prev.count += 1
+    walletMap.set(name, prev)
+  })
+  const topWalletRaw = [...walletMap.values()].sort(
+    (a, b) => b.totalAmount - a.totalAmount
+  )[0]
+  const topWallet = topWalletRaw
+    ? {
+        ...topWalletRaw,
+        sharePercent:
+          totalMonthSpend > 0
+            ? Math.round((topWalletRaw.totalAmount / totalMonthSpend) * 100)
+            : 0,
+      }
+    : null
+
+  // Zero-spend days & weekend/weekday split
+  const isCurrent = data.summary.month === data.activeMonth
+  const [yrStr, moStr] = data.activeMonth.split("-")
+  const daysInMonth =
+    yrStr && moStr ? new Date(Number(yrStr), Number(moStr), 0).getDate() : 30
+  const trackedDays = isCurrent
+    ? Math.max(1, Number((data.summary.asOfDate || "").slice(8, 10) || daysInMonth))
+    : daysInMonth
+  const spendDates = new Set(monthTxs.map((t) => t.date).filter(Boolean))
+  const zeroSpendDays = Math.max(0, trackedDays - spendDates.size)
+
+  let weekendSpend = 0
+  let weekdaySpend = 0
+  monthTxs.forEach((tx) => {
+    if (!tx.date) return
+    const day = new Date(`${tx.date}T12:00:00Z`).getUTCDay()
+    const amt = Number(tx.amount || 0)
+    if (day === 0 || day === 6) weekendSpend += amt
+    else weekdaySpend += amt
+  })
+  const totalDaySplit = weekendSpend + weekdaySpend
+  const weekendPercent =
+    totalDaySplit > 0 ? Math.round((weekendSpend / totalDaySplit) * 100) : 0
+  const weekdayPercent = totalDaySplit > 0 ? 100 - weekendPercent : 0
+
+  // Annual summary metrics
+  const months = [...(data.monthlyBreakdowns || [])].sort((a, b) =>
+    a.month.localeCompare(b.month)
+  )
+  const activeMonths = months.filter(
+    (m) => Number(m.total || 0) > 0 || Number(m.incomeTotal || 0) > 0
+  )
+  const surplusMonths = activeMonths.filter((m) => {
+    const net = Number(m.netSavings ?? Number(m.incomeTotal || 0) - Number(m.total || 0))
+    return net >= 0
+  }).length
+
+  const spendMonths = months.filter((m) => Number(m.total || 0) > 0)
+  const peakRaw = [...spendMonths].sort((a, b) => Number(b.total) - Number(a.total))[0]
+  const calmRaw = [...spendMonths].sort((a, b) => Number(a.total) - Number(b.total))[0]
+
+  const annualEval = buildAnnualEvaluation(data)
+
+  return {
+    topCategory,
+    topRepeatItem,
+    biggestSingleBuy,
+    topWallet,
+    zeroSpendDays,
+    trackedDays,
+    weekendSpend,
+    weekdaySpend,
+    weekendPercent,
+    weekdayPercent,
+    surplusMonths,
+    activeMonthsCount: activeMonths.length,
+    peakMonth: peakRaw ? { month: peakRaw.month, total: Number(peakRaw.total) } : null,
+    calmestMonth: calmRaw ? { month: calmRaw.month, total: Number(calmRaw.total) } : null,
+    topAnnualCategories: annualEval.topCategories.slice(0, 5).map((c) => ({
+      category: c.category,
+      label: c.categoryLabel,
+      amount: c.amount,
+      sharePercent: c.sharePercent,
+      count: c.count,
+    })),
+  }
+}
+
 export const CHART_HEALTH_RULES = {
   cashflowGrowth:
     "Healthy: Green line (Income) stays above Spending line, and Blue dashed line (Cumulative Net) slopes upward.",
