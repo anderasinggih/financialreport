@@ -311,6 +311,8 @@ export function KeynoteDeck({
   const movers = useMemo(() => buildCategoryMovers(data), [data])
   const wrapped = useMemo(() => buildWrappedHighlights(data), [data])
   const balanceHealth = useMemo(() => evaluateBalanceSheetHealth(data), [data])
+  const annualSavingRate =
+    annual.income > 0 ? Math.round((annual.net / annual.income) * 100) : null
   const recent6 = useMemo(
     () =>
       [...(data.monthlyBreakdowns || [])]
@@ -448,74 +450,116 @@ export function KeynoteDeck({
             {/* SLIDE 3: MONTHLY WRAPPED HIGHLIGHTS */}
             {index === 2 && (
               <>
-                <div className="space-y-[8px]">
-                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
-                    {formatMonthName(data.activeMonth)} · Monthly Wrapped
-                  </p>
-                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
-                    {wrapped.topCategory
-                      ? `${wrapped.topCategory.label} led at ${wrapped.topCategory.sharePercent}%.`
-                      : `Your ${formatMonthName(data.activeMonth)} Story`}
-                  </h2>
-                  <p className="text-[13px] leading-[21px] text-muted-foreground">
-                    {wrapped.topCategory
-                      ? `${fmtIDR(wrapped.topCategory.amount)} across ${wrapped.topCategory.count} transactions · Saving rate ${cmp.byKey.savingRate.current}% (${cmp.byKey.savingRate.verdict})`
-                      : `Real highlights from ${formatMonthName(data.activeMonth)} Worthful activity`}
-                  </p>
+                <div className="flex flex-wrap items-end justify-between gap-[21px]">
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                      {formatMonthName(data.activeMonth)} · Monthly Wrapped
+                    </p>
+                    <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                      {wrapped.topCategory
+                        ? `${wrapped.topCategory.label} led at ${wrapped.topCategory.sharePercent}%.`
+                        : `Your ${formatMonthName(data.activeMonth)} Story`}
+                    </h2>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {wrapped.topCategory
+                        ? `${fmtIDR(wrapped.topCategory.amount)} across ${wrapped.topCategory.count} transactions · Saving rate ${cmp.byKey.savingRate.current}% (${cmp.byKey.savingRate.verdict})`
+                        : `Real highlights from ${formatMonthName(data.activeMonth)} Worthful activity`}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-[34px]">
+                    <KeynoteStat
+                      label="Money In"
+                      value={<RollingIDR value={mEval.income} />}
+                      tone="positive"
+                    />
+                    <KeynoteStat
+                      label="Money Out"
+                      value={<RollingIDR value={mEval.spending} />}
+                    />
+                    <KeynoteStat
+                      label="Net Balance"
+                      value={<RollingIDR value={mEval.net} signed />}
+                      tone={mEval.net >= 0 ? "positive" : "negative"}
+                    />
+                  </div>
                 </div>
 
-                <StaggerGroup className="grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
-                  <StaggerItem>
-                    <KeynoteStat
-                      label="#1 Repeat Purchase"
-                      value={wrapped.topRepeatItem ? `${wrapped.topRepeatItem.count}x` : "-"}
-                      sub={
-                        wrapped.topRepeatItem
-                          ? `${wrapped.topRepeatItem.label} · Total ${fmtIDR(wrapped.topRepeatItem.totalAmount)}`
-                          : "No repeated note recorded"
-                      }
-                    />
-                  </StaggerItem>
-                  <StaggerItem>
-                    <KeynoteStat
-                      label="Single Largest Buy"
-                      value={
-                        wrapped.biggestSingleBuy ? (
-                          <RollingIDR value={wrapped.biggestSingleBuy.amount} />
-                        ) : (
-                          "-"
-                        )
-                      }
-                      sub={
-                        wrapped.biggestSingleBuy
-                          ? `${wrapped.biggestSingleBuy.label} · ${wrapped.biggestSingleBuy.date}`
-                          : "No expenses recorded"
-                      }
-                    />
-                  </StaggerItem>
-                  <StaggerItem>
-                    <KeynoteStat
-                      label="Primary Account"
-                      value={wrapped.topWallet ? `${wrapped.topWallet.sharePercent}%` : "-"}
-                      sub={
-                        wrapped.topWallet
-                          ? `${wrapped.topWallet.name} · ${wrapped.topWallet.count}x (${fmtIDR(wrapped.topWallet.totalAmount)})`
-                          : "No account activity"
-                      }
-                    />
-                  </StaggerItem>
-                </StaggerGroup>
+                <div className="grid min-h-0 flex-1 items-center gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-12">
+                  <div className="flex h-full min-h-0 min-w-0 flex-col justify-center lg:col-span-6">
+                    <p className="mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                      Spending Share ({formatMonthName(data.activeMonth)})
+                    </p>
+                    <div className="min-h-0 flex-1">
+                      <CategoryDonutChart
+                        items={catChartData}
+                        centerLabel={formatMonthName(data.activeMonth).slice(0, 3)}
+                        height="fill"
+                      />
+                    </div>
+                  </div>
+
+                  <StaggerGroup className="grid gap-[21px] sm:grid-cols-2 lg:col-span-6">
+                    <StaggerItem>
+                      <KeynoteStat
+                        label="#1 Repeat Purchase"
+                        value={wrapped.topRepeatItem ? `${wrapped.topRepeatItem.count}x` : "-"}
+                        sub={
+                          wrapped.topRepeatItem
+                            ? `${wrapped.topRepeatItem.label} · Total ${fmtIDR(wrapped.topRepeatItem.totalAmount)}`
+                            : "No repeated note recorded"
+                        }
+                      />
+                    </StaggerItem>
+                    <StaggerItem>
+                      <KeynoteStat
+                        label="Single Largest Buy"
+                        value={
+                          wrapped.biggestSingleBuy ? (
+                            <RollingIDR value={wrapped.biggestSingleBuy.amount} />
+                          ) : (
+                            "-"
+                          )
+                        }
+                        sub={
+                          wrapped.biggestSingleBuy
+                            ? `${wrapped.biggestSingleBuy.label} · ${wrapped.biggestSingleBuy.date}`
+                            : "No expenses recorded"
+                        }
+                      />
+                    </StaggerItem>
+                    <StaggerItem>
+                      <KeynoteStat
+                        label="Primary Account"
+                        value={wrapped.topWallet ? `${wrapped.topWallet.sharePercent}%` : "-"}
+                        sub={
+                          wrapped.topWallet
+                            ? `${wrapped.topWallet.name} · ${wrapped.topWallet.count}x (${fmtIDR(wrapped.topWallet.totalAmount)})`
+                            : "No account activity"
+                        }
+                      />
+                    </StaggerItem>
+                    <StaggerItem>
+                      <KeynoteStat
+                        label="Zero-Spend Days"
+                        value={`${wrapped.zeroSpendDays} / ${wrapped.trackedDays}`}
+                        sub="Days with zero living expenses"
+                        tone="positive"
+                      />
+                    </StaggerItem>
+                  </StaggerGroup>
+                </div>
 
                 <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-[5px]">
                     <p className="text-[13px] leading-[21px] font-semibold">
-                      Zero-Spend Days
+                      Daily Average
                     </p>
-                    <p className="tabular text-[21px] leading-[29px] font-bold text-emerald-600 dark:text-emerald-400">
-                      {wrapped.zeroSpendDays} of {wrapped.trackedDays} days
+                    <p className="tabular text-[21px] leading-[29px] font-bold">
+                      {fmtIDR(mEval.dailyAvg)}
                     </p>
                     <p className="text-[13px] leading-[21px] text-muted-foreground">
-                      Days with no counted expenses
+                      Across {breakdown.transactionCount || 0} expenses
                     </p>
                   </div>
                   <div className="space-y-[5px]">
@@ -575,31 +619,52 @@ export function KeynoteDeck({
             {/* SLIDE 4: YEAR WRAPPED HIGHLIGHTS */}
             {index === 3 && (
               <>
-                <div className="space-y-[8px]">
-                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
-                    {data.activeYear} · Year in Review Wrapped
-                  </p>
-                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
-                    {wrapped.surplusMonths} of {wrapped.activeMonthsCount} months ended in surplus.
-                  </h2>
-                  <p className="text-[13px] leading-[21px] text-muted-foreground">
-                    Full-year net balance{" "}
-                    <span className="font-semibold text-foreground">
-                      {fmtIDR(annual.net)}
-                    </span>{" "}
-                    across {annual.totalTx} counted transactions
-                  </p>
+                <div className="flex flex-wrap items-end justify-between gap-[21px]">
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                      {data.activeYear} · Year in Review Wrapped
+                    </p>
+                    <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                      {wrapped.surplusMonths} of {wrapped.activeMonthsCount} months ended in surplus.
+                    </h2>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      Full-year net balance{" "}
+                      <span className="font-semibold text-foreground">
+                        {fmtIDR(annual.net)}
+                      </span>{" "}
+                      across {annual.totalTx} counted transactions
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-[34px]">
+                    <KeynoteStat
+                      label={`${data.activeYear} Income`}
+                      value={<RollingIDR value={annual.income} />}
+                      tone="positive"
+                    />
+                    <KeynoteStat
+                      label={`${data.activeYear} Spent`}
+                      value={<RollingIDR value={annual.spending} />}
+                    />
+                    <KeynoteStat
+                      label="Monthly Avg"
+                      value={<RollingIDR value={annual.avgMonthly} />}
+                    />
+                  </div>
                 </div>
 
                 <div className="grid min-h-0 flex-1 items-center gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-12">
-                  <div className="min-w-0 lg:col-span-6">
-                    <p className="mb-[13px] text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                  <div className="flex h-full min-h-0 min-w-0 flex-col justify-center lg:col-span-6">
+                    <p className="mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground">
                       {data.activeYear} Spending Share (Top Categories)
                     </p>
-                    <CategoryDonutChart
-                      items={wrapped.topAnnualCategories}
-                      centerLabel={`${data.activeYear} Spend`}
-                    />
+                    <div className="min-h-0 flex-1">
+                      <CategoryDonutChart
+                        items={wrapped.topAnnualCategories}
+                        centerLabel={`${data.activeYear} Spend`}
+                        height="fill"
+                      />
+                    </div>
                   </div>
 
                   <div className="flex flex-col justify-center space-y-[21px] lg:col-span-6">
@@ -631,26 +696,93 @@ export function KeynoteDeck({
                       </StaggerItem>
                     </StaggerGroup>
 
-                    <div className="space-y-[8px] border-t border-border/60 pt-[13px]">
+                    <div className="space-y-[13px] border-t border-border/60 pt-[13px]">
                       <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                        Top 3 Priorities of {data.activeYear}
+                        Top 5 Priorities of {data.activeYear}
                       </p>
-                      <div className="divide-y divide-border/60">
-                        {wrapped.topAnnualCategories.slice(0, 3).map((cat, idx) => (
-                          <div
-                            key={cat.category}
-                            className="flex items-center justify-between py-[8px] text-[13px] leading-[21px]"
-                          >
-                            <span className="font-medium">
-                              #{idx + 1} {cat.label}
-                            </span>
-                            <span className="tabular text-muted-foreground">
-                              {fmtIDR(cat.amount)} · {cat.sharePercent}% ({cat.count}x)
-                            </span>
+                      <div className="space-y-[10px]">
+                        {wrapped.topAnnualCategories.slice(0, 5).map((cat, idx) => (
+                          <div key={cat.category} className="space-y-[5px]">
+                            <div className="flex items-center justify-between text-[13px] leading-[21px]">
+                              <span className="font-medium">
+                                #{idx + 1} {cat.label}
+                              </span>
+                              <span className="tabular text-muted-foreground">
+                                {fmtIDR(cat.amount)} · {cat.sharePercent}% ({cat.count}x)
+                              </span>
+                            </div>
+                            <div className="h-[5px] w-full overflow-hidden rounded-[5px] bg-muted">
+                              <div
+                                className="h-full rounded-[5px] bg-foreground/75"
+                                style={{
+                                  width: `${Math.min(100, Math.max(4, cat.sharePercent))}%`,
+                                }}
+                              />
+                            </div>
                           </div>
                         ))}
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Annual Saving Rate
+                    </p>
+                    <p
+                      className={cn(
+                        "tabular text-[21px] leading-[29px] font-bold",
+                        (annualSavingRate ?? 0) >= 20
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-foreground"
+                      )}
+                    >
+                      {annualSavingRate != null ? `${annualSavingRate}%` : "-"}
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      Target benchmark: 20%+ saved
+                    </p>
+                  </div>
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Top Category Share
+                    </p>
+                    <p className="truncate text-[21px] leading-[29px] font-bold">
+                      {wrapped.topAnnualCategories[0]?.label || "-"}
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {wrapped.topAnnualCategories[0]
+                        ? `${wrapped.topAnnualCategories[0].sharePercent}% of total ${data.activeYear} spend`
+                        : "-"}
+                    </p>
+                  </div>
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Peak vs Calmest Gap
+                    </p>
+                    <p className="tabular text-[21px] leading-[29px] font-bold">
+                      {wrapped.peakMonth && wrapped.calmestMonth && wrapped.calmestMonth.total > 0
+                        ? `${(wrapped.peakMonth.total / wrapped.calmestMonth.total).toFixed(1)}x`
+                        : "-"}
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {wrapped.peakMonth && wrapped.calmestMonth
+                        ? `${fmtIDR(wrapped.peakMonth.total - wrapped.calmestMonth.total)} swing`
+                        : "-"}
+                    </p>
+                  </div>
+                  <div className="space-y-[5px]">
+                    <p className="text-[13px] leading-[21px] font-semibold">
+                      Net Worth Position
+                    </p>
+                    <p className="tabular text-[21px] leading-[29px] font-bold text-emerald-600 dark:text-emerald-400">
+                      {fmtIDR(balanceHealth.netWorth)}
+                    </p>
+                    <p className="text-[13px] leading-[21px] text-muted-foreground">
+                      {balanceHealth.badge}
+                    </p>
                   </div>
                 </div>
               </>
@@ -1132,13 +1264,16 @@ export function KeynoteDeck({
                 </div>
 
                 <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-2">
-                  <div className="flex min-w-0 flex-col justify-center space-y-[13px]">
-                    <BalanceSheetChart
-                      wallets={wallets}
-                      assets={balanceHealth.assets}
-                      liabilities={balanceHealth.liabilities}
-                      netWorth={balanceHealth.netWorth}
-                    />
+                  <div className="flex min-h-0 min-w-0 flex-col justify-between gap-[13px]">
+                    <div className="min-h-0 flex-1">
+                      <BalanceSheetChart
+                        wallets={wallets}
+                        assets={balanceHealth.assets}
+                        liabilities={balanceHealth.liabilities}
+                        netWorth={balanceHealth.netWorth}
+                        height="fill"
+                      />
+                    </div>
                     <ChartHealthNote
                       rule={balanceHealth.rule}
                       status={balanceHealth.status}

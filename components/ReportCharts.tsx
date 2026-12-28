@@ -805,10 +805,16 @@ export function CategoryDonutChart({
   }))
 
   const box = chartBoxProps(height)
+  const fill = height === "fill"
 
   return (
-    <div className="grid items-center gap-[13px] sm:grid-cols-12">
-      <div className="sm:col-span-6">
+    <div
+      className={cn(
+        "grid items-center gap-[13px] sm:grid-cols-12",
+        fill && "h-full min-h-0 gap-[21px]"
+      )}
+    >
+      <div className={cn("sm:col-span-6", fill && "h-full min-h-[260px] lg:min-h-[340px]")}>
         <ChartReveal mode="bloom" className={box.wrapperClass}>
           <ChartContainer config={DONUT_CONFIG} className={box.containerClass} style={box.style}>
             <PieChart>
@@ -866,14 +872,20 @@ export function CategoryDonutChart({
                           <tspan
                             x={viewBox.cx}
                             y={(viewBox.cy || 0) - 6}
-                            className="fill-foreground text-[16px] font-bold"
+                            className={cn(
+                              "fill-foreground font-bold",
+                              fill ? "text-[24px]" : "text-[16px]"
+                            )}
                           >
                             {fmtCompact(total)}
                           </tspan>
                           <tspan
                             x={viewBox.cx}
-                            y={(viewBox.cy || 0) + 14}
-                            className="fill-muted-foreground text-[12px]"
+                            y={(viewBox.cy || 0) + (fill ? 18 : 14)}
+                            className={cn(
+                              "fill-muted-foreground",
+                              fill ? "text-[13px]" : "text-[12px]"
+                            )}
                           >
                             {centerLabel}
                           </tspan>
@@ -1053,10 +1065,11 @@ export function BalanceSheetChart({
     }))
 
   const box = chartBoxProps(height)
+  const fill = height === "fill"
 
   return (
-    <div className="space-y-[13px]">
-      <div className="grid grid-cols-3 gap-[8px] rounded-[13px] border bg-muted/30 p-[10px] text-[13px] leading-[21px]">
+    <div className={cn("space-y-[13px]", fill && "flex h-full min-h-0 flex-col space-y-0 gap-[13px]")}>
+      <div className="grid shrink-0 grid-cols-3 gap-[8px] rounded-[13px] border bg-muted/30 p-[10px] text-[13px] leading-[21px]">
         <div className="min-w-0">
           <p className="truncate text-[12px] text-muted-foreground">Assets</p>
           <p className="tabular truncate font-semibold text-emerald-600 dark:text-emerald-400">
@@ -1094,7 +1107,10 @@ export function BalanceSheetChart({
           No account balance records found.
         </p>
       ) : (
-        <ChartReveal mode="wipe" className={box.wrapperClass}>
+        <ChartReveal
+          mode="wipe"
+          className={cn(box.wrapperClass, fill && "min-h-0 flex-1")}
+        >
           <ChartContainer config={BALANCE_CONFIG} className={box.containerClass} style={box.style}>
             <BarChart
               accessibilityLayer
