@@ -300,9 +300,13 @@ export function LiveTvClient() {
         )}
 
         {/* Giant Open-Canvas KPI Strip (No Card Boxes, Responsive Fibonacci Rolling Numbers) */}
-        <section className="group/spotlight my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
+        <section className="relative my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
           <div
-            className="origin-left space-y-[8px] transition-all duration-200 ease-out group-hover/spotlight:opacity-20 hover:!scale-[1.06] hover:!opacity-100"
+            className={cn(
+              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              hoveredKpi && hoveredKpi !== "spent" && "pointer-events-none opacity-0",
+              hoveredKpi === "spent" && "z-20 scale-[1.1]"
+            )}
             onMouseEnter={() => setHoveredKpi("spent")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "spent" ? null : "spent"))}
@@ -310,20 +314,17 @@ export function LiveTvClient() {
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Spending
             </p>
-            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
-              <p className="text-[21px] leading-[21px] font-bold tracking-tight text-red-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-red-400">
-                <RollingIDR value={spent} />
-              </p>
-              {hoveredKpi === "spent" && (
-                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
-                  {expCount}x · Avg {fmtIDR(avgExp)}
-                </span>
-              )}
-            </div>
+            <p className="text-[21px] leading-[21px] font-bold tracking-tight text-red-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-red-400">
+              <RollingIDR value={spent} />
+            </p>
           </div>
 
           <div
-            className="origin-left space-y-[8px] transition-all duration-200 ease-out group-hover/spotlight:opacity-20 hover:!scale-[1.06] hover:!opacity-100"
+            className={cn(
+              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              hoveredKpi && hoveredKpi !== "income" && "pointer-events-none opacity-0",
+              hoveredKpi === "income" && "z-20 scale-[1.1]"
+            )}
             onMouseEnter={() => setHoveredKpi("income")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "income" ? null : "income"))}
@@ -331,20 +332,17 @@ export function LiveTvClient() {
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Income
             </p>
-            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
-              <p className="text-[21px] leading-[21px] font-bold tracking-tight text-emerald-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-emerald-400">
-                <RollingIDR value={income} />
-              </p>
-              {hoveredKpi === "income" && (
-                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
-                  {incCount}x deposits{excluded > 0 ? ` · Excl ${fmtIDR(excluded)}` : ""}
-                </span>
-              )}
-            </div>
+            <p className="text-[21px] leading-[21px] font-bold tracking-tight text-emerald-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-emerald-400">
+              <RollingIDR value={income} />
+            </p>
           </div>
 
           <div
-            className="origin-left space-y-[8px] transition-all duration-200 ease-out group-hover/spotlight:opacity-20 hover:!scale-[1.06] hover:!opacity-100"
+            className={cn(
+              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              hoveredKpi && hoveredKpi !== "net" && "pointer-events-none opacity-0",
+              hoveredKpi === "net" && "z-20 scale-[1.1]"
+            )}
             onMouseEnter={() => setHoveredKpi("net")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "net" ? null : "net"))}
@@ -352,27 +350,24 @@ export function LiveTvClient() {
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Net
             </p>
-            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
-              <p
-                className={cn(
-                  "text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]",
-                  net >= 0
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400"
-                )}
-              >
-                <RollingIDR value={net} signed />
-              </p>
-              {hoveredKpi === "net" && (
-                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
-                  {saveRate != null ? `${saveRate}% saved` : `In − Out`}
-                </span>
+            <p
+              className={cn(
+                "text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]",
+                net >= 0
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-red-600 dark:text-red-400"
               )}
-            </div>
+            >
+              <RollingIDR value={net} signed />
+            </p>
           </div>
 
           <div
-            className="origin-left space-y-[8px] transition-all duration-200 ease-out group-hover/spotlight:opacity-20 hover:!scale-[1.06] hover:!opacity-100"
+            className={cn(
+              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              hoveredKpi && hoveredKpi !== "networth" && "pointer-events-none opacity-0",
+              hoveredKpi === "networth" && "z-20 scale-[1.1]"
+            )}
             onMouseEnter={() => setHoveredKpi("networth")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "networth" ? null : "networth"))}
@@ -380,23 +375,42 @@ export function LiveTvClient() {
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               Net Worth
             </p>
-            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
-              <p className="text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]">
-                <RollingIDR value={netWorth} />
-              </p>
-              {hoveredKpi === "networth" && (
-                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
-                  Assets {fmtIDR(totalAssets)}
-                  {totalLiabilities > 0 ? ` − Debt ${fmtIDR(totalLiabilities)}` : ""} ·{" "}
-                  {wallets.length} accounts
-                </span>
-              )}
-            </div>
+            <p className="text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]">
+              <RollingIDR value={netWorth} />
+            </p>
           </div>
         </section>
 
+        {hoveredKpi && (
+          <div className="pointer-events-none flex flex-1 flex-col justify-center space-y-[13px] py-[21px]">
+            <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+              {hoveredKpi === "spent"
+                ? `${win.shortLabel} Spending Breakdown`
+                : hoveredKpi === "income"
+                ? `${win.shortLabel} Income Breakdown`
+                : hoveredKpi === "net"
+                ? `${win.shortLabel} Net Cashflow`
+                : "Net Worth Breakdown"}
+            </p>
+            <p className="tabular text-[21px] leading-[34px] font-bold tracking-tight sm:text-[34px] sm:leading-[44px] lg:text-[55px] lg:leading-[64px]">
+              {hoveredKpi === "spent"
+                ? `${expCount} expenses · Avg ${fmtIDR(avgExp)} per transaction`
+                : hoveredKpi === "income"
+                ? `${incCount} deposits recorded${excluded > 0 ? ` · ${fmtIDR(excluded)} excluded separately` : ""}`
+                : hoveredKpi === "net"
+                ? `In ${fmtIDR(income)} − Out ${fmtIDR(spent)} · ${saveRate != null ? `${saveRate}% saved` : "Net result"}`
+                : `Assets ${fmtIDR(totalAssets)}${totalLiabilities > 0 ? ` − Debt ${fmtIDR(totalLiabilities)}` : ""} across ${wallets.length} accounts`}
+            </p>
+          </div>
+        )}
+
         {/* Open 2-Column Content (Zero Heavy Containers) */}
-        <section className="grid flex-1 gap-[34px] lg:grid-cols-12">
+        <section
+          className={cn(
+            "grid flex-1 gap-[34px] transition-opacity duration-200 lg:grid-cols-12",
+            hoveredKpi && "pointer-events-none hidden"
+          )}
+        >
           {/* Left: Clean Borderless Activity Feed */}
           <div className="space-y-[13px] lg:col-span-7">
             <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">

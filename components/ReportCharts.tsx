@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import {
   Area,
   Bar,
@@ -104,6 +104,43 @@ function LegendDot({ color, label }: { color: string; label: string }) {
       <span>{label}</span>
     </span>
   )
+}
+
+function useSmoothHover<T>() {
+  const [hovered, setHovered] = useState<T | null>(null)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const enter = (val: T) => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    setHovered(val)
+  }
+
+  const leave = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      setHovered(null)
+    }, 75)
+  }
+
+  const clearNow = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    setHovered(null)
+  }
+
+  return { hovered, enter, leave, clearNow }
 }
 
 export interface GrowthSeriesPoint {
@@ -1102,22 +1139,22 @@ export function CategoryDonutChart({
   items,
   centerLabel = "Total Spent",
   height = 233,
+  hideSidePanel = false,
+  onHoverSlice,
   onSelect,
 }: {
   items: DonutCategoryItem[]
   centerLabel?: string
   height?: ChartHeight
+  hideSidePanel?: boolean
+  onHoverSlice?: (slice: (DonutCategoryItem & { fill: string }) | null) => void
   onSelect?: (category: string) => void
 }) {
-  const [hoverSource, setHoverSource] = useState<{ idx: number; from: "pie" | "list" } | null>(null)
+  const { hovered: hoverSource, enter, leave, clearNow } = useSmoothHover<{
+    idx: number
+    from: "pie" | "list"
+  }>()
   const nonZero = items.filter((it) => Number(it.amount) > 0)
-  if (nonZero.length === 0) {
-    return (
-      <p className="py-[34px] text-center text-[13px] leading-[21px] text-muted-foreground">
-        No expenses recorded for this period yet.
-      </p>
-    )
-  }
 
   const total = nonZero.reduce((acc, it) => acc + Number(it.amount || 0), 0)
   const top5 = nonZero.slice(0, 5)
@@ -1143,18 +1180,37 @@ export function CategoryDonutChart({
   }))
 
   const activeIdx = hoverSource?.idx ?? null
-  const activeSlice = activeIdx !== null ? data[activeIdx] : null
+  const activeSlice = activeIdx !== null ? data[activeIdx] || null : null
+
+  useEffect(() => {
+    onHoverSlice?.(activeSlice)
+  }, [activeSlice, onHoverSlice])
+
+  if (nonZero.length === 0) {
+    return (
+      <p className="py-[34px] text-center text-[13px] leading-[21px] text-muted-foreground">
+        No expenses recorded for this period yet.
+      </p>
+    )
+  }
+
   const box = chartBoxProps(height)
   const fill = height === "fill"
 
   return (
     <div
       className={cn(
-        "grid items-center gap-[13px] sm:grid-cols-12",
+        "grid items-center gap-[13px]",
+        !hideSidePanel && "sm:grid-cols-12",
         fill && "h-full min-h-0 gap-[21px]"
       )}
     >
-      <div className={cn("sm:col-span-6", fill && "h-full min-h-[260px] lg:min-h-[340px]")}>
+      <div
+        className={cn(
+          !hideSidePanel && "sm:col-span-6",
+          fill && "h-full min-h-[260px] lg:min-h-[340px]"
+        )}
+      >
         <ChartReveal mode="bloom" className={box.wrapperClass}>
           <ChartContainer config={DONUT_CONFIG} className={box.containerClass} style={box.style}>
             <PieChart>
@@ -1168,8 +1224,8 @@ export function CategoryDonutChart({
                 stroke="var(--card)"
                 paddingAngle={2}
                 isAnimationActive={false}
-                onMouseEnter={(_d, idx) => setHoverSource({ idx, from: "pie" })}
-                onMouseLeave={() => setHoverSource(null)}
+                onMouseEnter={(_d, idx) => enter({ idx, from: "pie" })}
+                onMouseLeave={leave}
               >
                 {data.map((entry, idx) => (
                   <Cell
@@ -1230,77 +1286,76 @@ export function CategoryDonutChart({
       </div>
 
       {/* Side Inspector / Breakdown List */}
-      <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
-        {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-transform duration-200">
-            <div className="flex items-center gap-[8px]">
-              <span
-                className="size-[10px] shrink-0 rounded-full"
-                style={{ backgroundColor: activeSlice.fill }}
-              />
-              <span className="text-[13px] leading-[21px] font-medium text-muted-foreground sm:text-[16px]">
-                {activeSlice.label}
-              </span>
+      {!hideSidePanel && (
+        <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
+          {hoverSource?.from === "pie" && activeSlice ? (
+            <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-transform duration-200">
+              <div className="flex items-center gap-[8px]">
+                <span
+                  className="size-[10px] shrink-0 rounded-full"
+                  style={{ backgroundColor: activeSlice.fill }}
+                />
+                <span className="text-[13px] leading-[21px] font-medium text-muted-foreground sm:text-[16px]">
+                  {activeSlice.label}
+                </span>
+              </div>
+              <p
+                className={cn(
+                  "tabular font-bold tracking-tight text-foreground",
+                  fill
+                    ? "text-[34px] leading-[34px] sm:text-[55px] sm:leading-[55px]"
+                    : "text-[34px] leading-[34px]"
+                )}
+              >
+                <RollingIDR value={activeSlice.amount} fast />
+              </p>
+              <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+                {activeSlice.sharePercent}%{" "}
+                <span className="text-[13px] font-normal">
+                  of total {centerLabel.toLowerCase()}
+                </span>
+              </p>
             </div>
-            <p
-              className={cn(
-                "tabular font-bold tracking-tight text-foreground",
-                fill
-                  ? "text-[34px] leading-[34px] sm:text-[55px] sm:leading-[55px]"
-                  : "text-[34px] leading-[34px]"
-              )}
-            >
-              <RollingIDR value={activeSlice.amount} fast />
-            </p>
-            <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
-              {activeSlice.sharePercent}%{" "}
-              <span className="text-[13px] font-normal">
-                of total {centerLabel.toLowerCase()}
-              </span>
-            </p>
-          </div>
-        ) : (
-          <div
-            className="divide-y divide-border"
-            onMouseLeave={() => setHoverSource(null)}
-          >
-            {data.map((slice, idx) => {
-              const isFocused = activeIdx === idx
-              const isDimmed = activeIdx !== null && activeIdx !== idx
-              return (
-                <button
-                  key={slice.category}
-                  type="button"
-                  disabled={!onSelect || slice.category === "__other__"}
-                  onMouseEnter={() => setHoverSource({ idx, from: "list" })}
-                  onClick={
-                    onSelect && slice.category !== "__other__"
-                      ? () => onSelect(slice.category)
-                      : undefined
-                  }
-                  className={cn(
-                    "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-150 disabled:cursor-default",
-                    isDimmed && "opacity-20",
-                    isFocused && "scale-[1.03] font-semibold text-foreground"
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-[8px]">
-                    <span
-                      className="size-[8px] shrink-0 rounded-full"
-                      style={{ backgroundColor: slice.fill }}
-                    />
-                    <span className="truncate font-medium">{slice.label}</span>
-                  </span>
-                  <span className="tabular shrink-0 text-muted-foreground">
-                    {isFocused ? <RollingIDR value={slice.amount} fast /> : fmtCompact(slice.amount)} ·{" "}
-                    {slice.sharePercent}%
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
+          ) : (
+            <div className="divide-y divide-border" onMouseLeave={clearNow}>
+              {data.map((slice, idx) => {
+                const isFocused = activeIdx === idx
+                const isDimmed = activeIdx !== null && activeIdx !== idx
+                return (
+                  <button
+                    key={slice.category}
+                    type="button"
+                    disabled={!onSelect || slice.category === "__other__"}
+                    onMouseEnter={() => enter({ idx, from: "list" })}
+                    onClick={
+                      onSelect && slice.category !== "__other__"
+                        ? () => onSelect(slice.category)
+                        : undefined
+                    }
+                    className={cn(
+                      "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-150 disabled:cursor-default",
+                      isDimmed && "opacity-20",
+                      isFocused && "scale-[1.03] font-semibold text-foreground"
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-[8px]">
+                      <span
+                        className="size-[8px] shrink-0 rounded-full"
+                        style={{ backgroundColor: slice.fill }}
+                      />
+                      <span className="truncate font-medium">{slice.label}</span>
+                    </span>
+                    <span className="tabular shrink-0 text-muted-foreground">
+                      {isFocused ? <RollingIDR value={slice.amount} fast /> : fmtCompact(slice.amount)} ·{" "}
+                      {slice.sharePercent}%
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -1319,7 +1374,10 @@ const MIX_COLORS: Record<string, string> = {
 }
 
 export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) {
-  const [hoverSource, setHoverSource] = useState<{ idx: number; from: "pie" | "list" } | null>(null)
+  const { hovered: hoverSource, enter, leave, clearNow } = useSmoothHover<{
+    idx: number
+    from: "pie" | "list"
+  }>()
   const total = buckets.reduce((acc, b) => acc + Number(b.amount || 0), 0)
   const data = buckets
     .filter((b) => b.amount > 0)
@@ -1355,8 +1413,8 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                 stroke="var(--card)"
                 paddingAngle={2}
                 isAnimationActive={false}
-                onMouseEnter={(_d, idx) => setHoverSource({ idx, from: "pie" })}
-                onMouseLeave={() => setHoverSource(null)}
+                onMouseEnter={(_d, idx) => enter({ idx, from: "pie" })}
+                onMouseLeave={leave}
               >
                 {data.map((entry, idx) => (
                   <Cell
@@ -1423,12 +1481,12 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
             </p>
           </div>
         ) : (
-          <div className="space-y-[13px]" onMouseLeave={() => setHoverSource(null)}>
+          <div className="space-y-[13px]" onMouseLeave={clearNow}>
             <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
               {data.map((b, idx) => (
                 <div
                   key={b.id}
-                  onMouseEnter={() => setHoverSource({ idx, from: "list" })}
+                  onMouseEnter={() => enter({ idx, from: "list" })}
                   className={cn(
                     "transition-opacity duration-150",
                     activeIdx !== null && activeIdx !== idx && "opacity-20"
@@ -1445,7 +1503,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                 return (
                   <div
                     key={b.id}
-                    onMouseEnter={() => setHoverSource({ idx, from: "list" })}
+                    onMouseEnter={() => enter({ idx, from: "list" })}
                     className={cn(
                       "flex origin-left items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-150",
                       isDimmed && "opacity-20",
