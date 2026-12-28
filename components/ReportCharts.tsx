@@ -29,7 +29,8 @@ import {
 } from "@/components/ui/chart"
 import { APPLE_EASE, APPLE_EXIT_EASE, ChartReveal } from "@/components/MotionPrimitives"
 import { RollingIDR } from "@/components/RollingCurrency"
-import type { MonthlyBreakdown, TransactionItem } from "@/lib/api"
+import type { CategoryTopTx, MonthlyBreakdown, TransactionItem } from "@/lib/api"
+import { getSpendingBucketId } from "@/lib/analysis"
 import { fmtCompact, fmtIDR, formatMonthName } from "@/lib/format"
 import { cn } from "cn"
 
@@ -1153,11 +1154,102 @@ export interface DonutCategoryItem {
   sharePercent: number
 }
 
+export type DonutHoverSlice = DonutCategoryItem & {
+  fill: string
+  topTransactions: CategoryTopTx[]
+}
+
+export function DonutTopTransactionsList({
+  transactions,
+  showCategory = false,
+  large = false,
+}: {
+  transactions: CategoryTopTx[]
+  showCategory?: boolean
+  large?: boolean
+}) {
+  if (!transactions.length) return null
+  return (
+    <div
+      className={cn(
+        "border-t border-border/60",
+        large ? "mt-[13px] space-y-[8px] pt-[13px]" : "mt-[8px] space-y-[5px] pt-[8px]"
+      )}
+    >
+      <p className="text-[11px] tracking-widest text-muted-foreground uppercase">
+        Top {transactions.length} Largest
+      </p>
+      <div className="divide-y divide-border/50">
+        {transactions.map((tx, idx) => (
+          <div
+            key={`${tx.id}-${idx}`}
+            className={cn(
+              "flex items-baseline justify-between gap-[13px]",
+              large ? "py-[8px]" : "py-[5px]"
+            )}
+          >
+            <div className="min-w-0">
+              <p
+                className={cn(
+                  "truncate font-medium text-foreground",
+                  large ? "text-[13px] leading-[21px] sm:text-[16px]" : "text-[13px] leading-[21px]"
+                )}
+              >
+                <span className="mr-[6px] text-muted-foreground">#{idx + 1}</span>
+                {tx.description || tx.categoryLabel || tx.category}
+              </p>
+              <p className="tabular truncate text-[12px] text-muted-foreground">
+                {tx.date} ·{" "}
+                {showCategory
+                  ? tx.categoryLabel || tx.category
+                  : tx.cardName || "Manual / BCA"}
+              </p>
+            </div>
+            <p
+              className={cn(
+                "tabular shrink-0 font-semibold text-foreground",
+                large ? "text-[13px] leading-[21px] sm:text-[21px] sm:leading-[29px]" : "text-[13px] leading-[21px]"
+              )}
+            >
+              {fmtIDR(tx.amount)}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function toTopTxList(
+  transactions?: TransactionItem[],
+  topByCategory?: Record<string, CategoryTopTx[]>
+): CategoryTopTx[] {
+  if (transactions && transactions.length > 0) {
+    return transactions
+      .filter((t) => t.type === "expense" && !t.excludedFromReports)
+      .map((t) => ({
+        id: t.id,
+        date: t.date,
+        amount: Number(t.amount || 0),
+        description: t.description || t.categoryLabel || t.category,
+        category: t.category,
+        categoryLabel: t.categoryLabel,
+        cardName: t.cardName,
+      }))
+  }
+  if (topByCategory) {
+    return Object.values(topByCategory).flat()
+  }
+  return []
+}
+
 export function CategoryDonutChart({
   items,
   centerLabel = "Total Spent",
   height = 233,
   hideSidePanel = false,
+  transactions,
+  topByCategory,
   onHoverSlice,
   onSelect,
 }: {
@@ -1165,7 +1257,9 @@ export function CategoryDonutChart({
   centerLabel?: string
   height?: ChartHeight
   hideSidePanel?: boolean
-  onHoverSlice?: (slice: (DonutCategoryItem & { fill: string }) | null) => void
+  transactions?: TransactionItem[]
+  topByCategory?: Record<string, CategoryTopTx[]>
+  onHoverSlice?: (slice: DonutHoverSlice | null) => void
   onSelect?: (category: string) => void
 }) {
   const { data, total } = useMemo(() => {
@@ -1173,6 +1267,9 @@ export function CategoryDonutChart({
     const sum = nonZero.reduce((acc, it) => acc + Number(it.amount || 0), 0)
     const top5 = nonZero.slice(0, 5)
     const rest = nonZero.slice(5)
+    const top5Keys = new Set(top5.map((c) => c.category))
+    const allExpenses = toTopTxList(transactions, topByCategory)
+
     const slices =
       rest.length > 0
         ? [
@@ -1189,12 +1286,22 @@ export function CategoryDonutChart({
         : top5
     return {
       total: sum,
-      data: slices.map((slice, idx) => ({
-        ...slice,
-        fill: DONUT_PALETTE[idx % DONUT_PALETTE.length],
-      })),
+      data: slices.map((slice, idx) => {
+        const matching =
+          slice.category === "__other__"
+            ? allExpenses.filter((t) => !top5Keys.has(t.category))
+            : allExpenses.filter((t) => t.category === slice.category)
+        const topTransactions = [...matching]
+          .sort((a, b) => b.amount - a.amount)
+          .slice(0, 3)
+        return {
+          ...slice,
+          fill: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+          topTransactions,
+        }
+      }),
     }
-  }, [items])
+  }, [items, transactions, topByCategory])
 
   const {
     hovered: hoverSource,
@@ -1351,6 +1458,10 @@ export function CategoryDonutChart({
                     of total {centerLabel.toLowerCase()}
                   </span>
                 </p>
+                <DonutTopTransactionsList
+                  transactions={activeSlice.topTransactions}
+                  showCategory={activeSlice.category === "__other__"}
+                />
               </motion.div>
             ) : (
               <motion.div
@@ -1417,7 +1528,15 @@ const MIX_COLORS: Record<string, string> = {
   lifestyle: "var(--chart-3)",
 }
 
-export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) {
+export function SpendingMixDonutChart({
+  buckets,
+  transactions,
+  topByCategory,
+}: {
+  buckets: MixSliceItem[]
+  transactions?: TransactionItem[]
+  topByCategory?: Record<string, CategoryTopTx[]>
+}) {
   const {
     hovered: hoverSource,
     onEnter: enter,
@@ -1427,16 +1546,19 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
     from: "pie" | "list"
   }>(500, undefined, (a, b) => a.idx === b.idx && a.from === b.from)
   const total = buckets.reduce((acc, b) => acc + Number(b.amount || 0), 0)
-  const data = useMemo(
-    () =>
-      buckets
-        .filter((b) => b.amount > 0)
-        .map((b) => ({
-          ...b,
-          fill: MIX_COLORS[b.id] || "var(--chart-5)",
-        })),
-    [buckets]
-  )
+  const data = useMemo(() => {
+    const allExpenses = toTopTxList(transactions, topByCategory)
+    return buckets
+      .filter((b) => b.amount > 0)
+      .map((b) => ({
+        ...b,
+        fill: MIX_COLORS[b.id] || "var(--chart-5)",
+        topTransactions: allExpenses
+          .filter((t) => getSpendingBucketId(t.category) === b.id)
+          .sort((a, b2) => b2.amount - a.amount)
+          .slice(0, 3),
+      }))
+  }, [buckets, transactions, topByCategory])
 
   if (data.length === 0) {
     return (
@@ -1537,6 +1659,10 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                 {activeSlice.sharePercent}%{" "}
                 <span className="text-[13px] font-normal">of total spending</span>
               </p>
+              <DonutTopTransactionsList
+                transactions={activeSlice.topTransactions}
+                showCategory
+              />
             </motion.div>
           ) : (
             <motion.div

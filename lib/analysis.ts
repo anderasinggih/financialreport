@@ -276,6 +276,14 @@ const ESSENTIAL_KEYS = new Set([
 
 const FOOD_KEYS = new Set(["foods_groceries"])
 
+export function getSpendingBucketId(
+  category: string
+): "essentials" | "food" | "lifestyle" {
+  if (ESSENTIAL_KEYS.has(category)) return "essentials"
+  if (FOOD_KEYS.has(category)) return "food"
+  return "lifestyle"
+}
+
 export interface SpendingBucket {
   id: "essentials" | "food" | "lifestyle"
   label: string
@@ -292,8 +300,9 @@ export function buildSpendingMix(
 
   categories.forEach((c) => {
     const amt = Number(c.amount || 0)
-    if (ESSENTIAL_KEYS.has(c.category)) essentials += amt
-    else if (FOOD_KEYS.has(c.category)) food += amt
+    const bucket = getSpendingBucketId(c.category)
+    if (bucket === "essentials") essentials += amt
+    else if (bucket === "food") food += amt
     else lifestyle += amt
   })
 

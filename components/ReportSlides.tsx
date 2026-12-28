@@ -41,6 +41,7 @@ import {
   SpendingMixDonutChart,
 } from "@/components/ReportCharts"
 import type {
+  CategoryTopTx,
   DashboardResponse,
   TransactionItem,
   TransactionsResponse,
@@ -304,9 +305,13 @@ export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
 export function SpendingMixCard({
   categories,
   subtitle,
+  transactions,
+  topByCategory,
 }: {
   categories: { category: string; amount: number }[]
   subtitle: string
+  transactions?: TransactionItem[]
+  topByCategory?: Record<string, CategoryTopTx[]>
 }) {
   const buckets = buildSpendingMix(categories)
 
@@ -317,7 +322,11 @@ export function SpendingMixCard({
         <CardDescription>{subtitle}</CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
-        <SpendingMixDonutChart buckets={buckets} />
+        <SpendingMixDonutChart
+          buckets={buckets}
+          transactions={transactions}
+          topByCategory={topByCategory}
+        />
       </CardContent>
     </Card>
   )
@@ -690,6 +699,7 @@ export function ExecutiveSlide({
             <CategoryDonutChart
               items={monthCats}
               centerLabel={formatMonthName(data.activeMonth).slice(0, 3)}
+              transactions={data.selectedMonthSummary.transactions}
               onSelect={onSelectCategory}
             />
             <ChartHealthNote
@@ -904,6 +914,7 @@ export function MonthlySlide({
         <SpendingMixCard
           categories={breakdown.categories || []}
           subtitle={`Fixed bills vs daily food vs flexible lifestyle in ${formatMonthName(data.activeMonth)}`}
+          transactions={monthTxs}
         />
         <BudgetMonitorCard data={data} />
       </div>
@@ -1063,6 +1074,7 @@ export function AnnualSlide({
         <SpendingMixCard
           categories={annual.topCategories}
           subtitle={`Annual split between bills, food, and lifestyle in ${data.activeYear}`}
+          topByCategory={data.annualTopByCategory}
         />
       </div>
 

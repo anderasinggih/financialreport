@@ -19,10 +19,11 @@ import {
   CategoryBarChart,
   CategoryDonutChart,
   DailyCumulativeComboChart,
+  DonutTopTransactionsList,
   MonthlyExpenseScatterChart,
   SpendVsCountComboChart,
   type DailySeriesPoint,
-  type DonutCategoryItem,
+  type DonutHoverSlice,
   type GrowthSeriesPoint,
   type ScatterExpensePoint,
 } from "@/components/ReportCharts"
@@ -401,12 +402,8 @@ export function KeynoteDeck({
     },
     [enterSpotKpi, leaveSpotKpi]
   )
-  const [hoveredMonthSlice, setHoveredMonthSlice] = useState<
-    (DonutCategoryItem & { fill: string }) | null
-  >(null)
-  const [hoveredYearSlice, setHoveredYearSlice] = useState<
-    (DonutCategoryItem & { fill: string }) | null
-  >(null)
+  const [hoveredMonthSlice, setHoveredMonthSlice] = useState<DonutHoverSlice | null>(null)
+  const [hoveredYearSlice, setHoveredYearSlice] = useState<DonutHoverSlice | null>(null)
   const [hoveredCashflow, setHoveredCashflow] = useState<GrowthSeriesPoint | null>(null)
   const [hoveredAnnual, setHoveredAnnual] = useState<GrowthSeriesPoint | null>(null)
   const [hoveredDaily, setHoveredDaily] = useState<DailySeriesPoint | null>(null)
@@ -708,6 +705,7 @@ export function KeynoteDeck({
                         centerLabel={formatMonthName(data.activeMonth).slice(0, 3)}
                         height="fill"
                         hideSidePanel
+                        transactions={monthTxs}
                         onHoverSlice={setHoveredMonthSlice}
                       />
                     </div>
@@ -741,6 +739,11 @@ export function KeynoteDeck({
                               of {formatMonthName(data.activeMonth)} spending
                             </span>
                           </p>
+                          <DonutTopTransactionsList
+                            transactions={hoveredMonthSlice.topTransactions}
+                            showCategory={hoveredMonthSlice.category === "__other__"}
+                            large
+                          />
                         </motion.div>
                       ) : (
                         <motion.div
@@ -983,6 +986,7 @@ export function KeynoteDeck({
                         centerLabel={`${data.activeYear} Spend`}
                         height="fill"
                         hideSidePanel
+                        topByCategory={data.annualTopByCategory}
                         onHoverSlice={setHoveredYearSlice}
                       />
                     </div>
@@ -1016,6 +1020,11 @@ export function KeynoteDeck({
                               of {data.activeYear} spending
                             </span>
                           </p>
+                          <DonutTopTransactionsList
+                            transactions={hoveredYearSlice.topTransactions}
+                            showCategory={hoveredYearSlice.category === "__other__"}
+                            large
+                          />
                         </motion.div>
                       ) : (
                         <motion.div

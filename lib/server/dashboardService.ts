@@ -119,6 +119,19 @@ export async function fetchLiveDashboard(
     `${yearPrefix}-${String(i + 1).padStart(2, "0")}`
   )
 
+  const annualCatMap = new Map<
+    string,
+    {
+      id: string
+      date: string
+      amount: number
+      description: string
+      category: string
+      categoryLabel?: string
+      cardName?: string | null
+    }[]
+  >()
+
   const monthlyBreakdowns = await mapConcurrent(monthNumbers, 6, async (monthStr) => {
     const [bd, txSummary] = await Promise.all([
       callWorthfulTool<Record<string, unknown>>("get_spending_breakdown", {
@@ -126,9 +139,32 @@ export async function fetchLiveDashboard(
       }),
       callWorthfulTool<Record<string, unknown>>("list_transactions", {
         month: monthStr,
-        limit: 1,
+        limit: 100,
       }),
     ])
+    const txs = Array.isArray(txSummary.transactions)
+      ? (txSummary.transactions as Record<string, unknown>[])
+      : []
+    for (const raw of txs) {
+      if (raw.type !== "expense" || raw.excludedFromReports) continue
+      const cat = String(raw.category || "")
+      if (!cat) continue
+      const list = annualCatMap.get(cat) || []
+      list.push({
+        id: String(raw.id || ""),
+        date: String(raw.date || ""),
+        amount: Number(raw.amount || 0),
+        description: String(raw.description || ""),
+        category: cat,
+        categoryLabel:
+          typeof raw.categoryLabel === "string" ? raw.categoryLabel : undefined,
+        cardName:
+          typeof raw.cardName === "string" || raw.cardName === null
+            ? raw.cardName
+            : null,
+      })
+      annualCatMap.set(cat, list)
+    }
     const ms = (txSummary.matchedSummary || {}) as Record<string, unknown>
     return {
       ...bd,
@@ -137,6 +173,13 @@ export async function fetchLiveDashboard(
       totalTransactions: txSummary.totalMatched ?? 0,
     }
   })
+
+  const annualTopByCategory: Record<string, unknown[]> = {}
+  for (const [cat, list] of annualCatMap.entries()) {
+    annualTopByCategory[cat] = [...list]
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5)
+  }
 
   monthlyBreakdowns.sort((a, b) =>
     String((a as { month?: string }).month || "").localeCompare(
@@ -175,6 +218,7 @@ export async function fetchLiveDashboard(
       totalMatched: annualTx.totalMatched ?? 0,
       matchedSummary: annualTx.matchedSummary ?? {},
     },
+    annualTopByCategory,
     monthlyBreakdowns,
   }
 
@@ -214,7 +258,7 @@ export async function getDashboardSnapshotOrLive(
       ? store.months[store.defaultMonth]
       : undefined
 
-  if (!forceRefresh && existing) {
+  if (!forceRefresh && existing && existing.annualTopByCategory) {
     const fetchedAt = Number(existing.fetchedAtMs || 0)
     const isStale = Date.now() - fetchedAt > SNAPSHOT_TTL_MS
     if (isStale && !g.__worthfulInflight!.has(key)) {

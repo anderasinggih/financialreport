@@ -6,6 +6,16 @@ export interface CategoryItem {
   sharePercent: number
 }
 
+export interface CategoryTopTx {
+  id: string
+  date: string
+  amount: number
+  description: string
+  category: string
+  categoryLabel?: string
+  cardName?: string | null
+}
+
 export interface MonthlyBreakdown {
   month: string
   total: number
@@ -109,6 +119,7 @@ export interface DashboardResponse {
     totalMatched: number
     matchedSummary: MatchedSummary
   }
+  annualTopByCategory?: Record<string, CategoryTopTx[]>
   monthlyBreakdowns: MonthlyBreakdown[]
 }
 

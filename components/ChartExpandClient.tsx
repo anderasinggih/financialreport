@@ -1013,6 +1013,8 @@ function ExpandedBody({
             <CategoryDonutChart
               items={catRows}
               centerLabel={isAnnual ? `${data.activeYear} Spend` : "Month Spend"}
+              transactions={isAnnual ? undefined : monthTxs}
+              topByCategory={isAnnual ? data.annualTopByCategory : undefined}
               onSelect={onJumpTransactions}
             />
             <ChartHealthNote
