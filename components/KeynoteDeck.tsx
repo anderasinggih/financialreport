@@ -51,13 +51,15 @@ interface DeckSlideMeta {
 const DECK_SLIDES: DeckSlideMeta[] = [
   { id: "intro", title: "Welcome", kind: "slide" },
   { id: "opening-prayer", title: "Opening Prayer", kind: "slide" },
+  { id: "monthly-chapter", title: "Monthly Intro", kind: "slide" },
   { id: "monthly-wrapped", title: "Monthly Wrapped", kind: "zoom" },
-  { id: "annual-wrapped", title: "Year Wrapped", kind: "zoom" },
   { id: "cover", title: "Executive Snapshot", kind: "slide" },
   { id: "zoom-cashflow", title: "Cashflow Growth", kind: "zoom" },
   { id: "monthly-overview", title: "Monthly Breakdown", kind: "slide" },
   { id: "zoom-daily-scatter", title: "Daily Pace & Outliers", kind: "zoom" },
   { id: "zoom-categories", title: "Spending & Movers", kind: "zoom" },
+  { id: "annual-chapter", title: "Annual Intro", kind: "slide" },
+  { id: "annual-wrapped", title: "Year Wrapped", kind: "zoom" },
   { id: "annual-overview", title: "Annual Summary", kind: "slide" },
   { id: "zoom-annual", title: "Full-Year Trajectory", kind: "zoom" },
   { id: "balance-sheet", title: "Balance Sheet & Top Needs", kind: "slide" },
@@ -383,8 +385,8 @@ export function KeynoteDeck({
             exit="exit"
             className="flex flex-1 flex-col justify-between gap-[21px]"
           >
-            {/* SLIDE 1: INTRO / OPENING TITLE */}
-            {index === 0 && (
+            {/* INTRO / OPENING TITLE */}
+            {currentMeta.id === "intro" && (
               <StaggerGroup className="my-auto flex flex-col items-center justify-center space-y-[21px] text-center">
                 <StaggerItem>
                   <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
@@ -409,8 +411,8 @@ export function KeynoteDeck({
               </StaggerGroup>
             )}
 
-            {/* SLIDE 2: OPENING PRAYER (BISMILLAH & DU'A FOR BARAKAH WEALTH) */}
-            {index === 1 && (
+            {/* OPENING PRAYER (BISMILLAH & DU'A FOR BARAKAH WEALTH) */}
+            {currentMeta.id === "opening-prayer" && (
               <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[34px] text-center">
                 <StaggerItem>
                   <p
@@ -447,8 +449,32 @@ export function KeynoteDeck({
               </StaggerGroup>
             )}
 
-            {/* SLIDE 3: MONTHLY WRAPPED HIGHLIGHTS */}
-            {index === 2 && (
+            {/* PART 01: MONTHLY REVIEW CHAPTER INTRO */}
+            {currentMeta.id === "monthly-chapter" && (
+              <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[21px] text-center">
+                <StaggerItem>
+                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                    Part 01 · Monthly Review
+                  </p>
+                </StaggerItem>
+                <StaggerItem>
+                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                    {formatMonthName(data.activeMonth)}
+                  </h2>
+                </StaggerItem>
+                <StaggerItem className="w-[55px] border-t border-border/80">
+                  <span className="sr-only">Divider</span>
+                </StaggerItem>
+                <StaggerItem>
+                  <p className="mx-auto max-w-xl text-[13px] leading-[21px] text-muted-foreground sm:text-[21px] sm:leading-[34px]">
+                    First, let&apos;s look at this month&apos;s spending rhythm, top categories, and biggest purchases across {breakdown.transactionCount || 0} expenses.
+                  </p>
+                </StaggerItem>
+              </StaggerGroup>
+            )}
+
+            {/* MONTHLY WRAPPED HIGHLIGHTS */}
+            {currentMeta.id === "monthly-wrapped" && (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-[21px]">
                   <div className="space-y-[5px]">
@@ -616,8 +642,32 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 4: YEAR WRAPPED HIGHLIGHTS */}
-            {index === 3 && (
+            {/* PART 02: ANNUAL REVIEW CHAPTER INTRO */}
+            {currentMeta.id === "annual-chapter" && (
+              <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[21px] text-center">
+                <StaggerItem>
+                  <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                    Part 02 · Annual Review
+                  </p>
+                </StaggerItem>
+                <StaggerItem>
+                  <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                    {data.activeYear}
+                  </h2>
+                </StaggerItem>
+                <StaggerItem className="w-[55px] border-t border-border/80">
+                  <span className="sr-only">Divider</span>
+                </StaggerItem>
+                <StaggerItem>
+                  <p className="mx-auto max-w-xl text-[13px] leading-[21px] text-muted-foreground sm:text-[21px] sm:leading-[34px]">
+                    Now zooming out to the big picture across {wrapped.activeMonthsCount} active months and {annual.totalTx} counted transactions.
+                  </p>
+                </StaggerItem>
+              </StaggerGroup>
+            )}
+
+            {/* YEAR WRAPPED HIGHLIGHTS */}
+            {currentMeta.id === "annual-wrapped" && (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-[21px]">
                   <div className="space-y-[5px]">
@@ -788,8 +838,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 5: COVER / EXECUTIVE SNAPSHOT */}
-            {index === 4 && (
+            {/* COVER / EXECUTIVE SNAPSHOT */}
+            {currentMeta.id === "cover" && (
               <>
                 <div className="space-y-[13px]">
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -852,8 +902,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 6: FULL-BLEED ZOOM INTO 6-MONTH CASHFLOW GROWTH */}
-            {index === 5 && (
+            {/* FULL-BLEED ZOOM INTO 6-MONTH CASHFLOW GROWTH */}
+            {currentMeta.id === "zoom-cashflow" && (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-[13px]">
                   <div>
@@ -894,8 +944,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 7: MONTHLY BREAKDOWN (OPEN CANVAS) */}
-            {index === 6 && (
+            {/* MONTHLY BREAKDOWN (OPEN CANVAS) */}
+            {currentMeta.id === "monthly-overview" && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -976,8 +1026,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 8: FULL-HEIGHT ZOOM INTO DAILY PACE & EXPENSE SCATTER */}
-            {index === 7 && (
+            {/* FULL-HEIGHT ZOOM INTO DAILY PACE & EXPENSE SCATTER */}
+            {currentMeta.id === "zoom-daily-scatter" && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -1030,8 +1080,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 9: FULL-HEIGHT ZOOM INTO CATEGORIES & MOVERS */}
-            {index === 8 && (
+            {/* FULL-HEIGHT ZOOM INTO CATEGORIES & MOVERS */}
+            {currentMeta.id === "zoom-categories" && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -1093,8 +1143,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 10: ANNUAL EXECUTIVE SUMMARY */}
-            {index === 9 && (
+            {/* ANNUAL EXECUTIVE SUMMARY */}
+            {currentMeta.id === "annual-overview" && (
               <>
                 <div className="space-y-[13px]">
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -1160,8 +1210,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 11: FULL-HEIGHT ZOOM INTO FULL-YEAR CHARTS */}
-            {index === 10 && (
+            {/* FULL-HEIGHT ZOOM INTO FULL-YEAR CHARTS */}
+            {currentMeta.id === "zoom-annual" && (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-[13px]">
                   <div>
@@ -1251,8 +1301,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 12: OPEN BALANCE SHEET & ANNUAL TOP CATEGORIES */}
-            {index === 11 && (
+            {/* OPEN BALANCE SHEET & ANNUAL TOP CATEGORIES */}
+            {currentMeta.id === "balance-sheet" && (
               <>
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -1293,8 +1343,8 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* SLIDE 13: NEXT MONTH ACTION PLAN */}
-            {index === 12 && (
+            {/* NEXT MONTH ACTION PLAN */}
+            {currentMeta.id === "action-plan" && (
               <div className="my-auto mx-auto w-full max-w-3xl space-y-[21px]">
                 <div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -1309,8 +1359,8 @@ export function KeynoteDeck({
               </div>
             )}
 
-            {/* SLIDE 14: CLOSING PRAYER & THANK YOU */}
-            {index === 13 && (
+            {/* CLOSING PRAYER & THANK YOU */}
+            {currentMeta.id === "closing" && (
               <StaggerGroup className="my-auto mx-auto flex max-w-3xl flex-col items-center justify-center space-y-[34px] text-center">
                 <StaggerItem>
                   <p
