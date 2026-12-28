@@ -128,7 +128,7 @@ function KeynoteStat({
 
   return (
     <div
-      className="space-y-[5px]"
+      className="space-y-[5px] transition-opacity duration-150 group-hover/spotlight:opacity-20 hover:!opacity-100"
       onMouseEnter={() => detail && setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onClick={() => detail && setHovered((v) => !v)}
@@ -543,7 +543,7 @@ export function KeynoteDeck({
                     </div>
                   </div>
 
-                  <StaggerGroup className="grid gap-[21px] sm:grid-cols-2 lg:col-span-6">
+                  <StaggerGroup className="group/spotlight grid gap-[21px] sm:grid-cols-2 lg:col-span-6">
                     <StaggerItem>
                       <KeynoteStat
                         label="#1 Repeat Purchase"
@@ -736,7 +736,7 @@ export function KeynoteDeck({
                   </div>
 
                   <div className="flex flex-col justify-center space-y-[21px] lg:col-span-6">
-                    <StaggerGroup className="grid gap-[21px] sm:grid-cols-2">
+                    <StaggerGroup className="group/spotlight grid gap-[21px] sm:grid-cols-2">
                       <StaggerItem>
                         <KeynoteStat
                           label="Heaviest Month"
@@ -884,7 +884,7 @@ export function KeynoteDeck({
                   </p>
                 </div>
 
-                <StaggerGroup className="grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
+                <StaggerGroup className="group/spotlight grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
                   <StaggerItem>
                     <KeynoteStat
                       label="Money In"
@@ -990,7 +990,7 @@ export function KeynoteDeck({
                   </h2>
                 </div>
 
-                <StaggerGroup className="grid gap-[34px] sm:grid-cols-2 lg:grid-cols-4">
+                <StaggerGroup className="group/spotlight grid gap-[34px] sm:grid-cols-2 lg:grid-cols-4">
                   <StaggerItem>
                     <KeynoteStat
                       label="Total Spent"
@@ -1212,7 +1212,7 @@ export function KeynoteDeck({
                   </p>
                 </div>
 
-                <StaggerGroup className="grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
+                <StaggerGroup className="group/spotlight grid gap-[34px] border-t border-border/60 pt-[34px] sm:grid-cols-3">
                   <StaggerItem>
                     <KeynoteStat
                       label={`Income (${data.activeYear})`}

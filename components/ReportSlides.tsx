@@ -106,8 +106,8 @@ export function MetricCard({
     <Card
       size="sm"
       className={cn(
-        "transition-colors duration-150",
-        detail && "cursor-default hover:bg-muted/30"
+        "transition-all duration-150 group-hover/spotlight:opacity-25 hover:!opacity-100",
+        detail && "cursor-default"
       )}
       onMouseEnter={() => detail && setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -477,7 +477,7 @@ export function ExecutiveSlide({
         meta={`As of ${data.summary.asOfDate || "-"}`}
       />
 
-      <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+      <StaggerGroup className="group/spotlight grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
         <StaggerItem>
           <MetricCard
             label="Net Worth"
@@ -682,7 +682,7 @@ export function MonthlySlide({
         meta={`${breakdown.transactionCount || 0} expense records`}
       />
 
-      <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+      <StaggerGroup className="group/spotlight grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
         <StaggerItem>
           <MetricCard
             label="Total Spent"
@@ -821,7 +821,7 @@ export function AnnualSlide({
         meta={`${annual.totalTx} transactions total`}
       />
 
-      <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+      <StaggerGroup className="group/spotlight grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
         <StaggerItem>
           <MetricCard
             label={`Income (${data.activeYear})`}

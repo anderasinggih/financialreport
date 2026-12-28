@@ -300,9 +300,9 @@ export function LiveTvClient() {
         )}
 
         {/* Giant Open-Canvas KPI Strip (No Card Boxes, Responsive Fibonacci Rolling Numbers) */}
-        <section className="my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
+        <section className="group/spotlight my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
           <div
-            className="space-y-[8px]"
+            className="space-y-[8px] transition-opacity duration-150 group-hover/spotlight:opacity-20 hover:!opacity-100"
             onMouseEnter={() => setHoveredKpi("spent")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "spent" ? null : "spent"))}
@@ -323,7 +323,7 @@ export function LiveTvClient() {
           </div>
 
           <div
-            className="space-y-[8px]"
+            className="space-y-[8px] transition-opacity duration-150 group-hover/spotlight:opacity-20 hover:!opacity-100"
             onMouseEnter={() => setHoveredKpi("income")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "income" ? null : "income"))}
@@ -344,7 +344,7 @@ export function LiveTvClient() {
           </div>
 
           <div
-            className="space-y-[8px]"
+            className="space-y-[8px] transition-opacity duration-150 group-hover/spotlight:opacity-20 hover:!opacity-100"
             onMouseEnter={() => setHoveredKpi("net")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "net" ? null : "net"))}
@@ -372,7 +372,7 @@ export function LiveTvClient() {
           </div>
 
           <div
-            className="space-y-[8px]"
+            className="space-y-[8px] transition-opacity duration-150 group-hover/spotlight:opacity-20 hover:!opacity-100"
             onMouseEnter={() => setHoveredKpi("networth")}
             onMouseLeave={() => setHoveredKpi(null)}
             onClick={() => setHoveredKpi((k) => (k === "networth" ? null : "networth"))}

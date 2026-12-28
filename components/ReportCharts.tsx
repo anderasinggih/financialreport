@@ -1013,33 +1013,32 @@ export function CategoryDonutChart({
       {/* Side Inspector / Breakdown List */}
       <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
         {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="space-y-[13px] rounded-[13px] border bg-muted/30 p-[13px]">
+          <div className="w-full space-y-[8px]">
             <div className="flex items-center gap-[8px]">
               <span
                 className="size-[10px] shrink-0 rounded-full"
                 style={{ backgroundColor: activeSlice.fill }}
               />
-              <span className="text-[13px] leading-[21px] font-semibold">
+              <span className="text-[13px] leading-[21px] font-medium text-muted-foreground sm:text-[16px]">
                 {activeSlice.label}
               </span>
             </div>
-            <div className="space-y-[3px]">
-              <p className="tabular text-[21px] leading-[29px] font-bold">
-                {fmtIDR(activeSlice.amount)}
-              </p>
-              <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
-                {activeSlice.sharePercent}% of total {centerLabel.toLowerCase()}
-              </p>
-            </div>
-            <div className="h-[5px] w-full overflow-hidden rounded-[5px] bg-muted">
-              <div
-                className="h-full rounded-[5px]"
-                style={{
-                  width: `${Math.min(100, Math.max(4, activeSlice.sharePercent))}%`,
-                  backgroundColor: activeSlice.fill,
-                }}
-              />
-            </div>
+            <p
+              className={cn(
+                "tabular font-bold tracking-tight text-foreground",
+                fill
+                  ? "text-[34px] leading-[34px] sm:text-[55px] sm:leading-[55px]"
+                  : "text-[34px] leading-[34px]"
+              )}
+            >
+              {fmtIDR(activeSlice.amount)}
+            </p>
+            <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+              {activeSlice.sharePercent}%{" "}
+              <span className="text-[13px] font-normal">
+                of total {centerLabel.toLowerCase()}
+              </span>
+            </p>
           </div>
         ) : (
           <div
@@ -1187,33 +1186,23 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
 
       <div className="flex min-h-[155px] flex-col justify-center sm:col-span-7">
         {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="space-y-[13px] rounded-[13px] border bg-muted/30 p-[13px]">
+          <div className="w-full space-y-[8px]">
             <div className="flex items-center gap-[8px]">
               <span
                 className="size-[10px] shrink-0 rounded-full"
                 style={{ backgroundColor: activeSlice.fill }}
               />
-              <span className="text-[13px] leading-[21px] font-semibold">
+              <span className="text-[13px] leading-[21px] font-medium text-muted-foreground">
                 {activeSlice.label}
               </span>
             </div>
-            <div className="space-y-[3px]">
-              <p className="tabular text-[21px] leading-[29px] font-bold">
-                {fmtIDR(activeSlice.amount)}
-              </p>
-              <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
-                {activeSlice.sharePercent}% of total spending
-              </p>
-            </div>
-            <div className="h-[5px] w-full overflow-hidden rounded-[5px] bg-muted">
-              <div
-                className="h-full rounded-[5px]"
-                style={{
-                  width: `${Math.min(100, Math.max(4, activeSlice.sharePercent))}%`,
-                  backgroundColor: activeSlice.fill,
-                }}
-              />
-            </div>
+            <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight text-foreground">
+              {fmtIDR(activeSlice.amount)}
+            </p>
+            <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+              {activeSlice.sharePercent}%{" "}
+              <span className="text-[13px] font-normal">of total spending</span>
+            </p>
           </div>
         ) : (
           <div className="space-y-[13px]" onMouseLeave={() => setHoverSource(null)}>
@@ -1309,28 +1298,20 @@ export function BalanceSheetChart({
         fill && "flex h-full min-h-0 flex-col gap-[13px] space-y-0"
       )}
     >
-      <div className="shrink-0 rounded-[13px] border bg-muted/30 p-[10px] text-[13px] leading-[21px]">
+      <div className="shrink-0 border-b border-border/60 pb-[13px] text-[13px] leading-[21px]">
         {active ? (
-          <div className="flex items-center justify-between gap-[13px]">
-            <div className="min-w-0">
-              <p className="truncate text-[12px] text-muted-foreground">Account Balance</p>
-              <p className="truncate font-semibold text-foreground">{active.name}</p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-[12px] text-muted-foreground">
-                {active.balance >= 0 ? "Healthy" : "Negative"}
-              </p>
-              <p
-                className={cn(
-                  "tabular font-semibold",
-                  active.balance >= 0
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400"
-                )}
-              >
-                {fmtIDR(active.balance)}
-              </p>
-            </div>
+          <div className="flex items-baseline justify-between gap-[13px]">
+            <p className="truncate font-semibold text-foreground">{active.name}</p>
+            <p
+              className={cn(
+                "tabular shrink-0 text-[21px] leading-[21px] font-bold",
+                active.balance >= 0
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-red-600 dark:text-red-400"
+              )}
+            >
+              {fmtIDR(active.balance)}
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-[8px]">
