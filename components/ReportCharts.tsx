@@ -12,6 +12,7 @@ import {
   LabelList,
   Pie,
   PieChart,
+  ReferenceDot,
   ReferenceLine,
   Scatter,
   ScatterChart,
@@ -25,6 +26,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import { ChartReveal } from "@/components/MotionPrimitives"
+import { RollingIDR } from "@/components/RollingCurrency"
 import type { MonthlyBreakdown, TransactionItem } from "@/lib/api"
 import { fmtCompact, fmtIDR, formatMonthName } from "@/lib/format"
 import { cn } from "cn"
@@ -104,7 +106,20 @@ function LegendDot({ color, label }: { color: string; label: string }) {
   )
 }
 
-export function buildGrowthSeries(months: MonthlyBreakdown[]) {
+export interface GrowthSeriesPoint {
+  month: string
+  shortMonth: string
+  fullName: string
+  income: number
+  spending: number
+  net: number
+  cumulativeNet: number
+  txCount: number
+  avgTicket: number
+  savingRate: number | null
+}
+
+export function buildGrowthSeries(months: MonthlyBreakdown[]): GrowthSeriesPoint[] {
   const sorted = [...months].sort((a, b) => a.month.localeCompare(b.month))
   let runningNet = 0
   return sorted.map((m) => {
@@ -131,9 +146,13 @@ export function buildGrowthSeries(months: MonthlyBreakdown[]) {
 export function CashflowGrowthLineChart({
   months,
   height = 233,
+  hideFocusBar = false,
+  onHoverChange,
 }: {
   months: MonthlyBreakdown[]
   height?: ChartHeight
+  hideFocusBar?: boolean
+  onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildGrowthSeries(months)
@@ -143,32 +162,49 @@ export function CashflowGrowthLineChart({
   const isFill = height === "fill"
   const strokeW = isFill ? 3 : 2
 
+  const peakIncome = [...series].sort((a, b) => b.income - a.income)[0]
+  const peakSpend = [...series].sort((a, b) => b.spending - a.spending)[0]
+
+  function handleHover(idx: number | null) {
+    setHoveredIdx(idx)
+    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+  }
+
   return (
     <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
-      <ChartFocusBar>
-        {active ? (
-          <>
-            <span className="font-semibold text-foreground">{active.fullName}</span>
-            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
-              <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
-                In {fmtIDR(active.income)}
-              </span>
-              <span className="tabular font-medium text-foreground">
-                Out {fmtIDR(active.spending)}
-              </span>
-              <span className="tabular font-medium text-blue-600 dark:text-blue-400">
-                Cumul {fmtIDR(active.cumulativeNet)}
-              </span>
+      {!hideFocusBar && (
+        <ChartFocusBar>
+          {active ? (
+            <>
+              <span className="font-semibold text-foreground">{active.fullName}</span>
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                  In <RollingIDR value={active.income} fast />
+                </span>
+                <span className="font-medium text-foreground">
+                  Out <RollingIDR value={active.spending} fast />
+                </span>
+                <span className="font-medium text-blue-600 dark:text-blue-400">
+                  Cumul <RollingIDR value={active.cumulativeNet} fast />
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-x-[13px] gap-y-[3px] w-full">
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
+                <LegendDot color="var(--chart-2)" label="Income" />
+                <LegendDot color="var(--chart-1)" label="Spending" />
+                <LegendDot color="var(--chart-3)" label="Cumulative Net" />
+              </div>
+              {peakIncome && peakSpend && (
+                <span className="tabular text-[12px] text-muted-foreground">
+                  Peak In: {peakIncome.shortMonth} · Peak Out: {peakSpend.shortMonth}
+                </span>
+              )}
             </div>
-          </>
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
-            <LegendDot color="var(--chart-2)" label="Income" />
-            <LegendDot color="var(--chart-1)" label="Spending" />
-            <LegendDot color="var(--chart-3)" label="Cumulative Net" />
-          </div>
-        )}
-      </ChartFocusBar>
+          )}
+        </ChartFocusBar>
+      )}
 
       <ChartReveal mode="wipe" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
         <ChartContainer
@@ -180,8 +216,8 @@ export function CashflowGrowthLineChart({
             accessibilityLayer
             data={series}
             margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
-            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
-            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
+            onMouseLeave={() => handleHover(null)}
           >
             <defs>
               <linearGradient id={`fillIncome-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -234,7 +270,7 @@ export function CashflowGrowthLineChart({
               stroke="var(--color-income)"
               strokeWidth={strokeW}
               dot={false}
-              activeDot={{ r: 5 }}
+              activeDot={{ r: 6 }}
               isAnimationActive={false}
             />
             <Area
@@ -245,7 +281,7 @@ export function CashflowGrowthLineChart({
               stroke="var(--color-spending)"
               strokeWidth={strokeW}
               dot={false}
-              activeDot={{ r: 5 }}
+              activeDot={{ r: 6 }}
               isAnimationActive={false}
             />
             <Area
@@ -257,9 +293,31 @@ export function CashflowGrowthLineChart({
               strokeWidth={strokeW}
               strokeDasharray="5 3"
               dot={false}
-              activeDot={{ r: 5 }}
+              activeDot={{ r: 6 }}
               isAnimationActive={false}
             />
+            {peakIncome && peakIncome.income > 0 && (
+              <ReferenceDot
+                yAxisId="left"
+                x={peakIncome.shortMonth}
+                y={peakIncome.income}
+                r={4.5}
+                fill="var(--chart-2)"
+                stroke="var(--card)"
+                strokeWidth={2}
+              />
+            )}
+            {peakSpend && peakSpend.spending > 0 && (
+              <ReferenceDot
+                yAxisId="left"
+                x={peakSpend.shortMonth}
+                y={peakSpend.spending}
+                r={4.5}
+                fill="var(--chart-1)"
+                stroke="var(--card)"
+                strokeWidth={2}
+              />
+            )}
           </ComposedChart>
         </ChartContainer>
       </ChartReveal>
@@ -272,11 +330,15 @@ export function SpendVsCountComboChart({
   activeMonth,
   onSelectMonth,
   height = 233,
+  hideFocusBar = false,
+  onHoverChange,
 }: {
   months: MonthlyBreakdown[]
   activeMonth: string
   onSelectMonth?: (month: string) => void
   height?: ChartHeight
+  hideFocusBar?: boolean
+  onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildGrowthSeries(months)
@@ -285,29 +347,44 @@ export function SpendVsCountComboChart({
   const box = chartBoxProps(height)
   const isFill = height === "fill"
   const strokeW = isFill ? 3 : 2
+  const peakCount = [...series].sort((a, b) => b.txCount - a.txCount)[0]
+
+  function handleHover(idx: number | null) {
+    setHoveredIdx(idx)
+    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+  }
 
   return (
     <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
-      <ChartFocusBar>
-        {active ? (
-          <>
-            <span className="font-semibold text-foreground">{active.fullName}</span>
-            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
-              <span className="tabular font-medium text-foreground">
-                Spent {fmtIDR(active.spending)}
-              </span>
-              <span className="tabular font-medium text-blue-600 dark:text-blue-400">
-                {active.txCount}x · Avg {fmtIDR(active.avgTicket)}
-              </span>
+      {!hideFocusBar && (
+        <ChartFocusBar>
+          {active ? (
+            <>
+              <span className="font-semibold text-foreground">{active.fullName}</span>
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+                <span className="font-medium text-foreground">
+                  Spent <RollingIDR value={active.spending} fast />
+                </span>
+                <span className="tabular font-medium text-blue-600 dark:text-blue-400">
+                  {active.txCount}x · Avg <RollingIDR value={active.avgTicket} fast />
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex w-full flex-wrap items-center justify-between gap-x-[13px] gap-y-[3px]">
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
+                <LegendDot color="var(--chart-5)" label="Spending" />
+                <LegendDot color="var(--chart-3)" label="Transactions" />
+              </div>
+              {peakCount && peakCount.txCount > 0 && (
+                <span className="tabular text-[12px] text-muted-foreground">
+                  Most Active: {peakCount.shortMonth} ({peakCount.txCount}x)
+                </span>
+              )}
             </div>
-          </>
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
-            <LegendDot color="var(--chart-5)" label="Spending" />
-            <LegendDot color="var(--chart-3)" label="Transactions" />
-          </div>
-        )}
-      </ChartFocusBar>
+          )}
+        </ChartFocusBar>
+      )}
 
       <ChartReveal mode="wipe" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
         <ChartContainer
@@ -319,8 +396,8 @@ export function SpendVsCountComboChart({
             accessibilityLayer
             data={series}
             margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
-            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
-            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
+            onMouseLeave={() => handleHover(null)}
           >
             <defs>
               <linearGradient id={`fillCount-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -388,9 +465,20 @@ export function SpendVsCountComboChart({
               stroke="var(--color-txCount)"
               strokeWidth={strokeW}
               dot={false}
-              activeDot={{ r: 5 }}
+              activeDot={{ r: 6 }}
               isAnimationActive={false}
             />
+            {peakCount && peakCount.txCount > 0 && (
+              <ReferenceDot
+                yAxisId="right"
+                x={peakCount.shortMonth}
+                y={peakCount.txCount}
+                r={4.5}
+                fill="var(--chart-3)"
+                stroke="var(--card)"
+                strokeWidth={2}
+              />
+            )}
           </ComposedChart>
         </ChartContainer>
       </ChartReveal>
@@ -398,7 +486,15 @@ export function SpendVsCountComboChart({
   )
 }
 
-export function buildDailySeries(transactions: TransactionItem[]) {
+export interface DailySeriesPoint {
+  day: number
+  date: string
+  dailySpend: number
+  cumulativeSpend: number
+  count: number
+}
+
+export function buildDailySeries(transactions: TransactionItem[]): DailySeriesPoint[] {
   const expenses = transactions.filter((t) => t.type === "expense" && !t.excludedFromReports)
   const dayMap = new Map<number, { spend: number; count: number; date: string }>()
   expenses.forEach((t) => {
@@ -433,9 +529,13 @@ export function buildDailySeries(transactions: TransactionItem[]) {
 export function DailyCumulativeComboChart({
   transactions,
   height = 233,
+  hideFocusBar = false,
+  onHoverChange,
 }: {
   transactions: TransactionItem[]
   height?: ChartHeight
+  hideFocusBar?: boolean
+  onHoverChange?: (point: DailySeriesPoint | null) => void
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildDailySeries(transactions)
@@ -443,6 +543,12 @@ export function DailyCumulativeComboChart({
   const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
+  const peakDay = [...series].sort((a, b) => b.dailySpend - a.dailySpend)[0]
+
+  function handleHover(idx: number | null) {
+    setHoveredIdx(idx)
+    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+  }
 
   if (series.length === 0) {
     return (
@@ -454,28 +560,37 @@ export function DailyCumulativeComboChart({
 
   return (
     <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
-      <ChartFocusBar>
-        {active ? (
-          <>
-            <span className="font-semibold text-foreground">
-              Day {active.day} ({active.date})
-            </span>
-            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
-              <span className="tabular font-medium text-foreground">
-                Daily {fmtIDR(active.dailySpend)} ({active.count}x)
+      {!hideFocusBar && (
+        <ChartFocusBar>
+          {active ? (
+            <>
+              <span className="font-semibold text-foreground">
+                Day {active.day} ({active.date})
               </span>
-              <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
-                Cumul {fmtIDR(active.cumulativeSpend)}
-              </span>
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+                <span className="font-medium text-foreground">
+                  Daily <RollingIDR value={active.dailySpend} fast /> ({active.count}x)
+                </span>
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                  Cumul <RollingIDR value={active.cumulativeSpend} fast />
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex w-full flex-wrap items-center justify-between gap-x-[13px] gap-y-[3px]">
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
+                <LegendDot color="var(--chart-5)" label="Daily Spend" />
+                <LegendDot color="var(--chart-2)" label="Cumulative" />
+              </div>
+              {peakDay && peakDay.dailySpend > 0 && (
+                <span className="tabular text-[12px] text-muted-foreground">
+                  Peak Day {peakDay.day}: {fmtCompact(peakDay.dailySpend)}
+                </span>
+              )}
             </div>
-          </>
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
-            <LegendDot color="var(--chart-5)" label="Daily Spend" />
-            <LegendDot color="var(--chart-2)" label="Cumulative" />
-          </div>
-        )}
-      </ChartFocusBar>
+          )}
+        </ChartFocusBar>
+      )}
 
       <ChartReveal mode="wipe" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
         <ChartContainer
@@ -487,8 +602,8 @@ export function DailyCumulativeComboChart({
             accessibilityLayer
             data={series}
             margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
-            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
-            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
+            onMouseLeave={() => handleHover(null)}
           >
             <defs>
               <linearGradient id={`fillDailyCum-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -533,9 +648,19 @@ export function DailyCumulativeComboChart({
               {series.map((entry, idx) => (
                 <Cell
                   key={entry.day}
-                  fill={hoveredIdx === idx ? "var(--chart-1)" : "var(--chart-5)"}
+                  fill={
+                    hoveredIdx === idx || peakDay?.day === entry.day
+                      ? "var(--chart-1)"
+                      : "var(--chart-5)"
+                  }
                   fillOpacity={
-                    hoveredIdx === null ? 0.38 : hoveredIdx === idx ? 0.92 : 0.14
+                    hoveredIdx === null
+                      ? peakDay?.day === entry.day
+                        ? 0.85
+                        : 0.34
+                      : hoveredIdx === idx
+                      ? 0.95
+                      : 0.14
                   }
                 />
               ))}
@@ -548,9 +673,20 @@ export function DailyCumulativeComboChart({
               stroke="var(--color-cumulativeSpend)"
               strokeWidth={2}
               dot={false}
-              activeDot={{ r: 5 }}
+              activeDot={{ r: 6 }}
               isAnimationActive={false}
             />
+            {peakDay && peakDay.dailySpend > 0 && (
+              <ReferenceDot
+                yAxisId="right"
+                x={peakDay.day}
+                y={peakDay.cumulativeSpend}
+                r={4.5}
+                fill="var(--chart-2)"
+                stroke="var(--card)"
+                strokeWidth={2}
+              />
+            )}
           </ComposedChart>
         </ChartContainer>
       </ChartReveal>
@@ -558,17 +694,29 @@ export function DailyCumulativeComboChart({
   )
 }
 
+export interface ScatterExpensePoint {
+  day: number
+  amount: number
+  date: string
+  description: string
+  categoryLabel: string
+}
+
 export function MonthlyExpenseScatterChart({
   transactions,
   height = 233,
+  hideFocusBar = false,
+  onHoverChange,
 }: {
   transactions: TransactionItem[]
   height?: ChartHeight
+  hideFocusBar?: boolean
+  onHoverChange?: (point: ScatterExpensePoint | null) => void
 }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
   const box = chartBoxProps(height)
   const isFill = height === "fill"
-  const points = transactions
+  const points: ScatterExpensePoint[] = transactions
     .filter((t) => t.type === "expense" && !t.excludedFromReports)
     .map((t) => ({
       day: Number((t.date || "").slice(8, 10) || 1),
@@ -586,27 +734,46 @@ export function MonthlyExpenseScatterChart({
     )
   }
 
+  let outlierIdx = 0
+  points.forEach((p, idx) => {
+    if (p.amount > points[outlierIdx].amount) outlierIdx = idx
+  })
+  const outlier = points[outlierIdx]
   const active = hoveredIdx !== null ? points[hoveredIdx] : null
+
+  function handleHover(idx: number | null) {
+    setHoveredIdx(idx)
+    onHoverChange?.(idx !== null ? points[idx] ?? null : null)
+  }
 
   return (
     <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
-      <ChartFocusBar>
-        {active ? (
-          <>
-            <span className="truncate font-semibold text-foreground">{active.description}</span>
-            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
-              <span className="tabular text-muted-foreground">
-                {active.date} · {active.categoryLabel}
-              </span>
-              <span className="tabular font-semibold text-red-600 dark:text-red-400">
-                -{fmtIDR(active.amount)}
-              </span>
+      {!hideFocusBar && (
+        <ChartFocusBar>
+          {active ? (
+            <>
+              <span className="truncate font-semibold text-foreground">{active.description}</span>
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+                <span className="tabular text-muted-foreground">
+                  {active.date} · {active.categoryLabel}
+                </span>
+                <span className="font-semibold text-red-600 dark:text-red-400">
+                  -<RollingIDR value={active.amount} fast />
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex w-full flex-wrap items-center justify-between gap-x-[13px] gap-y-[3px]">
+              <LegendDot color="var(--chart-3)" label={`Expenses (${points.length})`} />
+              {outlier && (
+                <span className="tabular text-[12px] text-muted-foreground">
+                  Outlier POI: {outlier.description} ({fmtCompact(outlier.amount)})
+                </span>
+              )}
             </div>
-          </>
-        ) : (
-          <LegendDot color="var(--chart-3)" label={`Expenses plotted (${points.length})`} />
-        )}
-      </ChartFocusBar>
+          )}
+        </ChartFocusBar>
+      )}
 
       <ChartReveal mode="bloom" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
         <ChartContainer
@@ -617,8 +784,8 @@ export function MonthlyExpenseScatterChart({
           <ScatterChart
             accessibilityLayer
             margin={{ top: 8, right: 13, left: 0, bottom: 0 }}
-            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
-            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
+            onMouseLeave={() => handleHover(null)}
           >
             <CartesianGrid />
             <XAxis
@@ -650,8 +817,22 @@ export function MonthlyExpenseScatterChart({
               {points.map((p, idx) => (
                 <Cell
                   key={`${p.date}-${idx}`}
-                  fill={hoveredIdx === idx ? "var(--chart-1)" : "var(--color-amount)"}
-                  fillOpacity={hoveredIdx === null ? 0.85 : hoveredIdx === idx ? 1 : 0.16}
+                  fill={
+                    hoveredIdx === idx
+                      ? "var(--chart-1)"
+                      : idx === outlierIdx
+                      ? "var(--destructive)"
+                      : "var(--color-amount)"
+                  }
+                  fillOpacity={
+                    hoveredIdx === null
+                      ? idx === outlierIdx
+                        ? 1
+                        : 0.72
+                      : hoveredIdx === idx
+                      ? 1
+                      : 0.16
+                  }
                 />
               ))}
             </Scatter>
@@ -665,9 +846,13 @@ export function MonthlyExpenseScatterChart({
 export function AnnualMonthScatterChart({
   months,
   height = 233,
+  hideFocusBar = false,
+  onHoverChange,
 }: {
   months: MonthlyBreakdown[]
   height?: ChartHeight
+  hideFocusBar?: boolean
+  onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
   const points = buildGrowthSeries(months)
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
@@ -675,26 +860,46 @@ export function AnnualMonthScatterChart({
   const box = chartBoxProps(height)
   const isFill = height === "fill"
 
+  let peakIdx = 0
+  points.forEach((p, idx) => {
+    if (p.spending > points[peakIdx].spending) peakIdx = idx
+  })
+  const peak = points[peakIdx]
+
+  function handleHover(idx: number | null) {
+    setHoveredIdx(idx)
+    onHoverChange?.(idx !== null ? points[idx] ?? null : null)
+  }
+
   return (
     <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
-      <ChartFocusBar>
-        {active ? (
-          <>
-            <span className="font-semibold text-foreground">{active.fullName}</span>
-            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
-              <span className="tabular text-muted-foreground">{active.txCount}x</span>
-              <span className="tabular font-medium text-foreground">
-                Spend {fmtIDR(active.spending)}
-              </span>
-              <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
-                In {fmtIDR(active.income)}
-              </span>
+      {!hideFocusBar && (
+        <ChartFocusBar>
+          {active ? (
+            <>
+              <span className="font-semibold text-foreground">{active.fullName}</span>
+              <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+                <span className="tabular text-muted-foreground">{active.txCount}x</span>
+                <span className="font-medium text-foreground">
+                  Spend <RollingIDR value={active.spending} fast />
+                </span>
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                  In <RollingIDR value={active.income} fast />
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex w-full flex-wrap items-center justify-between gap-x-[13px] gap-y-[3px]">
+              <LegendDot color="var(--chart-3)" label="Monthly Count vs Spend" />
+              {peak && (
+                <span className="tabular text-[12px] text-muted-foreground">
+                  Peak POI: {peak.shortMonth} ({fmtCompact(peak.spending)})
+                </span>
+              )}
             </div>
-          </>
-        ) : (
-          <LegendDot color="var(--chart-3)" label="Monthly Count vs Spend" />
-        )}
-      </ChartFocusBar>
+          )}
+        </ChartFocusBar>
+      )}
 
       <ChartReveal mode="bloom" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
         <ChartContainer
@@ -705,8 +910,8 @@ export function AnnualMonthScatterChart({
           <ScatterChart
             accessibilityLayer
             margin={{ top: 8, right: 13, left: 0, bottom: 0 }}
-            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
-            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
+            onMouseLeave={() => handleHover(null)}
           >
             <CartesianGrid />
             <XAxis
@@ -737,8 +942,22 @@ export function AnnualMonthScatterChart({
               {points.map((p, idx) => (
                 <Cell
                   key={p.month}
-                  fill={hoveredIdx === idx ? "var(--chart-1)" : "var(--color-amount)"}
-                  fillOpacity={hoveredIdx === null ? 0.85 : hoveredIdx === idx ? 1 : 0.16}
+                  fill={
+                    hoveredIdx === idx
+                      ? "var(--chart-1)"
+                      : idx === peakIdx
+                      ? "var(--destructive)"
+                      : "var(--color-amount)"
+                  }
+                  fillOpacity={
+                    hoveredIdx === null
+                      ? idx === peakIdx
+                        ? 1
+                        : 0.78
+                      : hoveredIdx === idx
+                      ? 1
+                      : 0.16
+                  }
                 />
               ))}
             </Scatter>
@@ -783,11 +1002,11 @@ export function CategoryBarChart({
           <>
             <span className="truncate font-semibold text-foreground">{active.label}</span>
             <span className="tabular font-semibold text-foreground">
-              {fmtIDR(active.amount)} · {active.sharePercent}%
+              <RollingIDR value={active.amount} fast /> · {active.sharePercent}%
             </span>
           </>
         ) : (
-          <LegendDot color="var(--chart-1)" label="Hover a bar to inspect" />
+          <LegendDot color="var(--chart-1)" label={`Top: ${items[0].label} (${items[0].sharePercent}%)`} />
         )}
       </ChartFocusBar>
 
@@ -1013,7 +1232,7 @@ export function CategoryDonutChart({
       {/* Side Inspector / Breakdown List */}
       <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
         {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="w-full space-y-[8px]">
+          <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-transform duration-200">
             <div className="flex items-center gap-[8px]">
               <span
                 className="size-[10px] shrink-0 rounded-full"
@@ -1031,7 +1250,7 @@ export function CategoryDonutChart({
                   : "text-[34px] leading-[34px]"
               )}
             >
-              {fmtIDR(activeSlice.amount)}
+              <RollingIDR value={activeSlice.amount} fast />
             </p>
             <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
               {activeSlice.sharePercent}%{" "}
@@ -1060,8 +1279,9 @@ export function CategoryDonutChart({
                       : undefined
                   }
                   className={cn(
-                    "flex w-full items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-opacity duration-150 disabled:cursor-default",
-                    isDimmed && "opacity-20"
+                    "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-150 disabled:cursor-default",
+                    isDimmed && "opacity-20",
+                    isFocused && "scale-[1.03] font-semibold text-foreground"
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-[8px]">
@@ -1069,12 +1289,10 @@ export function CategoryDonutChart({
                       className="size-[8px] shrink-0 rounded-full"
                       style={{ backgroundColor: slice.fill }}
                     />
-                    <span className={cn("truncate font-medium", isFocused && "font-semibold")}>
-                      {slice.label}
-                    </span>
+                    <span className="truncate font-medium">{slice.label}</span>
                   </span>
                   <span className="tabular shrink-0 text-muted-foreground">
-                    {isFocused ? fmtIDR(slice.amount) : fmtCompact(slice.amount)} ·{" "}
+                    {isFocused ? <RollingIDR value={slice.amount} fast /> : fmtCompact(slice.amount)} ·{" "}
                     {slice.sharePercent}%
                   </span>
                 </button>
@@ -1186,7 +1404,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
 
       <div className="flex min-h-[155px] flex-col justify-center sm:col-span-7">
         {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="w-full space-y-[8px]">
+          <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-transform duration-200">
             <div className="flex items-center gap-[8px]">
               <span
                 className="size-[10px] shrink-0 rounded-full"
@@ -1197,7 +1415,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
               </span>
             </div>
             <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight text-foreground">
-              {fmtIDR(activeSlice.amount)}
+              <RollingIDR value={activeSlice.amount} fast />
             </p>
             <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
               {activeSlice.sharePercent}%{" "}
@@ -1229,8 +1447,9 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                     key={b.id}
                     onMouseEnter={() => setHoverSource({ idx, from: "list" })}
                     className={cn(
-                      "flex items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-opacity duration-150",
-                      isDimmed && "opacity-20"
+                      "flex origin-left items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-150",
+                      isDimmed && "opacity-20",
+                      isFocused && "scale-[1.03] font-semibold text-foreground"
                     )}
                   >
                     <span className="inline-flex items-center gap-[8px] font-medium">
@@ -1238,10 +1457,11 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                         className="size-[8px] rounded-full"
                         style={{ backgroundColor: b.fill }}
                       />
-                      <span className={cn(isFocused && "font-semibold")}>{b.label}</span>
+                      <span>{b.label}</span>
                     </span>
                     <span className="tabular text-muted-foreground">
-                      {fmtIDR(b.amount)} · {b.sharePercent}%
+                      {isFocused ? <RollingIDR value={b.amount} fast /> : fmtIDR(b.amount)} ·{" "}
+                      {b.sharePercent}%
                     </span>
                   </div>
                 )
@@ -1310,7 +1530,7 @@ export function BalanceSheetChart({
                   : "text-red-600 dark:text-red-400"
               )}
             >
-              {fmtIDR(active.balance)}
+              <RollingIDR value={active.balance} fast />
             </p>
           </div>
         ) : (

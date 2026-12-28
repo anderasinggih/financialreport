@@ -21,6 +21,9 @@ import {
   DailyCumulativeComboChart,
   MonthlyExpenseScatterChart,
   SpendVsCountComboChart,
+  type DailySeriesPoint,
+  type GrowthSeriesPoint,
+  type ScatterExpensePoint,
 } from "@/components/ReportCharts"
 import { RollingIDR } from "@/components/RollingCurrency"
 import {
@@ -115,12 +118,14 @@ function KeynoteStat({
   value,
   sub,
   detail,
+  active = false,
   tone,
 }: {
   label: string
   value: React.ReactNode
   sub?: string
   detail?: string
+  active?: boolean
   tone?: "positive" | "negative"
 }) {
   const [hovered, setHovered] = useState(false)
@@ -128,7 +133,10 @@ function KeynoteStat({
 
   return (
     <div
-      className="space-y-[5px] transition-opacity duration-150 group-hover/spotlight:opacity-20 hover:!opacity-100"
+      className={cn(
+        "origin-left space-y-[5px] transition-all duration-200 ease-out group-hover/spotlight:opacity-25 hover:!scale-[1.06] hover:!opacity-100",
+        active && "scale-[1.04]"
+      )}
       onMouseEnter={() => detail && setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onClick={() => detail && setHovered((v) => !v)}
@@ -287,8 +295,16 @@ export function KeynoteDeck({
     "growth"
   )
   const [heroHover, setHeroHover] = useState<"netWorth" | "annualNet" | null>(null)
+  const [hoveredCashflow, setHoveredCashflow] = useState<GrowthSeriesPoint | null>(null)
+  const [hoveredAnnual, setHoveredAnnual] = useState<GrowthSeriesPoint | null>(null)
+  const [hoveredDaily, setHoveredDaily] = useState<DailySeriesPoint | null>(null)
+  const [hoveredScatter, setHoveredScatter] = useState<ScatterExpensePoint | null>(null)
 
   const goTo = useCallback((nextIdx: number) => {
+    setHoveredCashflow(null)
+    setHoveredAnnual(null)
+    setHoveredDaily(null)
+    setHoveredScatter(null)
     setIndex((curr) => {
       const clamped = Math.max(0, Math.min(DECK_SLIDES.length - 1, nextIdx))
       if (clamped === curr) return curr
@@ -942,32 +958,62 @@ export function KeynoteDeck({
                 <div className="flex flex-wrap items-end justify-between gap-[13px]">
                   <div>
                     <p className="text-[13px] leading-[21px] text-muted-foreground">
-                      6-Month Trajectory
+                      {hoveredCashflow
+                        ? `${hoveredCashflow.fullName} · Cumulative ${fmtIDR(hoveredCashflow.cumulativeNet)}`
+                        : "6-Month Trajectory"}
                     </p>
                     <h2 className="mt-[3px] text-[21px] leading-[34px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px]">
-                      Cashflow Growth
+                      {hoveredCashflow ? hoveredCashflow.fullName : "Cashflow Growth"}
                     </h2>
                   </div>
-                  <div className="flex flex-wrap gap-[34px]">
+                  <div className="group/spotlight flex flex-wrap gap-[34px]">
                     <KeynoteStat
-                      label="6M Income"
-                      value={<RollingIDR value={recent6Stats.inc} />}
+                      label={hoveredCashflow ? "Income" : "6M Income"}
+                      value={
+                        <RollingIDR
+                          value={hoveredCashflow ? hoveredCashflow.income : recent6Stats.inc}
+                          fast={Boolean(hoveredCashflow)}
+                        />
+                      }
+                      active={Boolean(hoveredCashflow)}
                       tone="positive"
                     />
                     <KeynoteStat
-                      label="6M Spending"
-                      value={<RollingIDR value={recent6Stats.spd} />}
+                      label={hoveredCashflow ? "Spending" : "6M Spending"}
+                      value={
+                        <RollingIDR
+                          value={hoveredCashflow ? hoveredCashflow.spending : recent6Stats.spd}
+                          fast={Boolean(hoveredCashflow)}
+                        />
+                      }
+                      active={Boolean(hoveredCashflow)}
                     />
                     <KeynoteStat
-                      label="6M Net"
-                      value={<RollingIDR value={recent6Stats.net} signed />}
-                      tone={recent6Stats.net >= 0 ? "positive" : "negative"}
+                      label={hoveredCashflow ? "Net" : "6M Net"}
+                      value={
+                        <RollingIDR
+                          value={hoveredCashflow ? hoveredCashflow.net : recent6Stats.net}
+                          signed
+                          fast={Boolean(hoveredCashflow)}
+                        />
+                      }
+                      active={Boolean(hoveredCashflow)}
+                      tone={
+                        (hoveredCashflow ? hoveredCashflow.net : recent6Stats.net) >= 0
+                          ? "positive"
+                          : "negative"
+                      }
                     />
                   </div>
                 </div>
 
                 <div className="min-h-0 flex-1">
-                  <CashflowGrowthLineChart months={recent6} height="fill" />
+                  <CashflowGrowthLineChart
+                    months={recent6}
+                    height="fill"
+                    hideFocusBar
+                    onHoverChange={setHoveredCashflow}
+                  />
                 </div>
 
                 <ChartHealthNote
@@ -1074,11 +1120,26 @@ export function KeynoteDeck({
 
                 <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-2">
                   <div className="flex min-h-0 flex-col gap-[8px]">
-                    <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                      Daily Spend &amp; Cumulative Curve
-                    </p>
+                    <div className="flex flex-wrap items-baseline justify-between gap-[8px] text-[13px] leading-[21px]">
+                      <p className="font-semibold text-muted-foreground">
+                        {hoveredDaily
+                          ? `Day ${hoveredDaily.day} (${hoveredDaily.date})`
+                          : "Daily Spend & Cumulative Curve"}
+                      </p>
+                      {hoveredDaily && (
+                        <p className="tabular font-semibold text-foreground">
+                          <RollingIDR value={hoveredDaily.dailySpend} fast /> · Cumul{" "}
+                          <RollingIDR value={hoveredDaily.cumulativeSpend} fast />
+                        </p>
+                      )}
+                    </div>
                     <div className="min-h-0 flex-1">
-                      <DailyCumulativeComboChart transactions={monthTxs} height="fill" />
+                      <DailyCumulativeComboChart
+                        transactions={monthTxs}
+                        height="fill"
+                        hideFocusBar
+                        onHoverChange={setHoveredDaily}
+                      />
                     </div>
                     <p className="text-[13px] leading-[21px] text-muted-foreground">
                       {CHART_HEALTH_RULES.dailyPace}
@@ -1086,11 +1147,25 @@ export function KeynoteDeck({
                   </div>
 
                   <div className="flex min-h-0 flex-col gap-[8px]">
-                    <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                      Expense Scatter (Day vs Amount)
-                    </p>
+                    <div className="flex flex-wrap items-baseline justify-between gap-[8px] text-[13px] leading-[21px]">
+                      <p className="truncate font-semibold text-muted-foreground">
+                        {hoveredScatter
+                          ? `${hoveredScatter.description} · ${hoveredScatter.date}`
+                          : "Expense Scatter (Day vs Amount)"}
+                      </p>
+                      {hoveredScatter && (
+                        <p className="tabular font-semibold text-red-600 dark:text-red-400">
+                          -<RollingIDR value={hoveredScatter.amount} fast />
+                        </p>
+                      )}
+                    </div>
                     <div className="min-h-0 flex-1">
-                      <MonthlyExpenseScatterChart transactions={monthTxs} height="fill" />
+                      <MonthlyExpenseScatterChart
+                        transactions={monthTxs}
+                        height="fill"
+                        hideFocusBar
+                        onHoverChange={setHoveredScatter}
+                      />
                     </div>
                     <p className="text-[13px] leading-[21px] text-muted-foreground">
                       {CHART_HEALTH_RULES.expenseScatter}
@@ -1271,32 +1346,79 @@ export function KeynoteDeck({
                 <div className="flex flex-wrap items-end justify-between gap-[13px]">
                   <div>
                     <p className="text-[13px] leading-[21px] text-muted-foreground">
-                      {data.activeYear} Trajectory
+                      {hoveredAnnual
+                        ? `${hoveredAnnual.fullName} · ${hoveredAnnual.txCount} expenses`
+                        : `${data.activeYear} Trajectory`}
                     </p>
-                    <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
-                      Full-Year Growth &amp; Activity
+                    <h2 className="mt-[3px] text-[21px] leading-[34px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px]">
+                      {hoveredAnnual ? hoveredAnnual.fullName : "Full-Year Growth & Activity"}
                     </h2>
+                  </div>
+
+                  <div className="group/spotlight flex flex-wrap gap-[34px]">
+                    <KeynoteStat
+                      label={hoveredAnnual ? "Income" : `${data.activeYear} Income`}
+                      value={
+                        <RollingIDR
+                          value={hoveredAnnual ? hoveredAnnual.income : annual.income}
+                          fast={Boolean(hoveredAnnual)}
+                        />
+                      }
+                      active={Boolean(hoveredAnnual)}
+                      tone="positive"
+                    />
+                    <KeynoteStat
+                      label={hoveredAnnual ? "Spent" : `${data.activeYear} Spent`}
+                      value={
+                        <RollingIDR
+                          value={hoveredAnnual ? hoveredAnnual.spending : annual.spending}
+                          fast={Boolean(hoveredAnnual)}
+                        />
+                      }
+                      active={Boolean(hoveredAnnual)}
+                    />
+                    <KeynoteStat
+                      label={hoveredAnnual ? "Net" : `${data.activeYear} Net`}
+                      value={
+                        <RollingIDR
+                          value={hoveredAnnual ? hoveredAnnual.net : annual.net}
+                          signed
+                          fast={Boolean(hoveredAnnual)}
+                        />
+                      }
+                      active={Boolean(hoveredAnnual)}
+                      tone={(hoveredAnnual ? hoveredAnnual.net : annual.net) >= 0 ? "positive" : "negative"}
+                    />
                   </div>
 
                   <ButtonGroup>
                     <Button
                       variant={annualChartTab === "growth" ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setAnnualChartTab("growth")}
+                      onClick={() => {
+                        setHoveredAnnual(null)
+                        setAnnualChartTab("growth")
+                      }}
                     >
                       Growth Curve
                     </Button>
                     <Button
                       variant={annualChartTab === "combo" ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setAnnualChartTab("combo")}
+                      onClick={() => {
+                        setHoveredAnnual(null)
+                        setAnnualChartTab("combo")
+                      }}
                     >
                       Spend vs Activity
                     </Button>
                     <Button
                       variant={annualChartTab === "scatter" ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setAnnualChartTab("scatter")}
+                      onClick={() => {
+                        setHoveredAnnual(null)
+                        setAnnualChartTab("scatter")
+                      }}
                     >
                       Monthly Scatter
                     </Button>
@@ -1314,17 +1436,29 @@ export function KeynoteDeck({
                       className="h-full w-full"
                     >
                       {annualChartTab === "growth" && (
-                        <CashflowGrowthLineChart months={annual.months} height="fill" />
+                        <CashflowGrowthLineChart
+                          months={annual.months}
+                          height="fill"
+                          hideFocusBar
+                          onHoverChange={setHoveredAnnual}
+                        />
                       )}
                       {annualChartTab === "combo" && (
                         <SpendVsCountComboChart
                           months={annual.months}
                           activeMonth={data.activeMonth}
                           height="fill"
+                          hideFocusBar
+                          onHoverChange={setHoveredAnnual}
                         />
                       )}
                       {annualChartTab === "scatter" && (
-                        <AnnualMonthScatterChart months={annual.months} height="fill" />
+                        <AnnualMonthScatterChart
+                          months={annual.months}
+                          height="fill"
+                          hideFocusBar
+                          onHoverChange={setHoveredAnnual}
+                        />
                       )}
                     </motion.div>
                   </AnimatePresence>

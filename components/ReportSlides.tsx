@@ -106,7 +106,7 @@ export function MetricCard({
     <Card
       size="sm"
       className={cn(
-        "transition-all duration-150 group-hover/spotlight:opacity-25 hover:!opacity-100",
+        "transition-all duration-200 ease-out group-hover/spotlight:opacity-25 hover:!scale-[1.03] hover:!opacity-100",
         detail && "cursor-default"
       )}
       onMouseEnter={() => detail && setHovered(true)}

@@ -7,14 +7,22 @@ import { cn } from "cn"
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-function RollingDigit({ digit, delay }: { digit: number; delay: number }) {
+function RollingDigit({
+  digit,
+  delay,
+  fast,
+}: {
+  digit: number
+  delay: number
+  fast?: boolean
+}) {
   return (
     <span className="relative inline-block h-[1em] w-[0.6em] overflow-hidden align-baseline">
       <motion.span
         className="flex flex-col"
         initial={false}
         animate={{ y: `${-digit * 10}%` }}
-        transition={{ duration: 1.05, delay, ease: APPLE_EASE }}
+        transition={{ duration: fast ? 0.42 : 1.05, delay, ease: APPLE_EASE }}
       >
         {DIGITS.map((d) => (
           <span
@@ -32,10 +40,12 @@ function RollingDigit({ digit, delay }: { digit: number; delay: number }) {
 export function RollingIDR({
   value,
   signed = false,
+  fast = false,
   className,
 }: {
   value: number | null | undefined
   signed?: boolean
+  fast?: boolean
   className?: string
 }) {
   const num = Number(value || 0)
@@ -54,7 +64,8 @@ export function RollingIDR({
             <RollingDigit
               key={`d-${keyFromRight}`}
               digit={Number(ch)}
-              delay={idx * 0.025}
+              delay={idx * (fast ? 0.01 : 0.025)}
+              fast={fast}
             />
           )
         }
