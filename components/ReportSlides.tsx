@@ -90,15 +90,29 @@ export function MetricCard({
   label,
   value,
   note,
+  detail,
   tone,
 }: {
   label: string
   value: ReactNode
   note: string
+  detail?: ReactNode
   tone?: "positive" | "negative"
 }) {
+  const [hovered, setHovered] = useState(false)
+  const showingDetail = Boolean(hovered && detail)
+
   return (
-    <Card size="sm">
+    <Card
+      size="sm"
+      className={cn(
+        "transition-colors duration-150",
+        detail && "cursor-default hover:bg-muted/30"
+      )}
+      onMouseEnter={() => detail && setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onClick={() => detail && setHovered((v) => !v)}
+    >
       <CardHeader className="pb-[5px]">
         <CardDescription>{label}</CardDescription>
         <CardTitle
@@ -111,8 +125,13 @@ export function MetricCard({
           {value}
         </CardTitle>
       </CardHeader>
-      <CardContent className="pt-0 text-[13px] leading-[21px] text-muted-foreground">
-        {note}
+      <CardContent
+        className={cn(
+          "pt-0 text-[13px] leading-[21px] transition-colors duration-150",
+          showingDetail ? "font-medium text-foreground" : "text-muted-foreground"
+        )}
+      >
+        {showingDetail ? detail : note}
       </CardContent>
     </Card>
   )
@@ -464,6 +483,7 @@ export function ExecutiveSlide({
             label="Net Worth"
             value={<RollingIDR value={data.summary.netWorth} />}
             note="All accounts combined"
+            detail={`Assets ${fmtIDR(balanceHealth.assets)} − Debt ${fmtIDR(balanceHealth.liabilities)}`}
           />
         </StaggerItem>
         <StaggerItem>
@@ -471,6 +491,7 @@ export function ExecutiveSlide({
             label="Money In"
             value={<RollingIDR value={mEval.income} />}
             note={formatDeltaHint(cmp.byKey.income, prevShort)}
+            detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.income.previous)}`}
             tone="positive"
           />
         </StaggerItem>
@@ -479,6 +500,7 @@ export function ExecutiveSlide({
             label="Money Out"
             value={<RollingIDR value={mEval.spending} />}
             note={formatDeltaHint(cmp.byKey.spending, prevShort)}
+            detail={`Avg ${fmtIDR(mEval.dailyAvg)}/day · Excl ${fmtIDR(mEval.excluded)}`}
           />
         </StaggerItem>
         <StaggerItem>
@@ -486,6 +508,7 @@ export function ExecutiveSlide({
             label="Net Balance"
             value={<RollingIDR value={mEval.net} />}
             note={formatDeltaHint(cmp.byKey.net, prevShort)}
+            detail={`In ${fmtIDR(mEval.income)} − Out ${fmtIDR(mEval.spending)}`}
             tone={mEval.net >= 0 ? "positive" : "negative"}
           />
         </StaggerItem>
@@ -665,6 +688,7 @@ export function MonthlySlide({
             label="Total Spent"
             value={<RollingIDR value={mEval.spending} />}
             note={formatDeltaHint(cmp.byKey.spending, prevShort)}
+            detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.spending.previous)} · ${breakdown.transactionCount || 0}x`}
           />
         </StaggerItem>
         <StaggerItem>
@@ -672,6 +696,7 @@ export function MonthlySlide({
             label="Money In"
             value={<RollingIDR value={mEval.income} />}
             note={formatDeltaHint(cmp.byKey.income, prevShort)}
+            detail={`Net after expenses: ${fmtIDR(mEval.net)}`}
             tone="positive"
           />
         </StaggerItem>
@@ -680,6 +705,7 @@ export function MonthlySlide({
             label="Daily Average"
             value={<RollingIDR value={mEval.dailyAvg} />}
             note="Estimated spend per day"
+            detail={`Total ${fmtIDR(mEval.spending)} across ${breakdown.transactionCount || 0} purchases`}
           />
         </StaggerItem>
         <StaggerItem>
@@ -687,6 +713,7 @@ export function MonthlySlide({
             label="Saving Rate"
             value={`${cmp.byKey.savingRate.current}%`}
             note={`Prev: ${cmp.byKey.savingRate.previous}% · ${cmp.byKey.savingRate.verdict}`}
+            detail={`Target benchmark: 20%+ of income saved`}
             tone={
               cmp.byKey.savingRate.current >= 20
                 ? "positive"
@@ -800,6 +827,7 @@ export function AnnualSlide({
             label={`Income (${data.activeYear})`}
             value={<RollingIDR value={annual.income} />}
             note="Total income for the year"
+            detail={`Avg ${fmtIDR(Math.round(annual.income / Math.max(1, annual.months.length)))} / month`}
             tone="positive"
           />
         </StaggerItem>
@@ -808,6 +836,7 @@ export function AnnualSlide({
             label={`Spending (${data.activeYear})`}
             value={<RollingIDR value={annual.spending} />}
             note="Total living expenses"
+            detail={`Avg ${fmtIDR(annual.avgMonthly)} / active month`}
           />
         </StaggerItem>
         <StaggerItem>
@@ -815,6 +844,7 @@ export function AnnualSlide({
             label={`Net Balance (${data.activeYear})`}
             value={<RollingIDR value={annual.net} />}
             note={annual.net >= 0 ? "Annual surplus" : "Annual deficit"}
+            detail={`In ${fmtIDR(annual.income)} − Out ${fmtIDR(annual.spending)}`}
             tone={annual.net >= 0 ? "positive" : "negative"}
           />
         </StaggerItem>
@@ -823,6 +853,7 @@ export function AnnualSlide({
             label="Excluded Funds"
             value={<RollingIDR value={annual.excluded} />}
             note="Kept out of spending totals"
+            detail="Capital & loans kept separate"
           />
         </StaggerItem>
       </StaggerGroup>

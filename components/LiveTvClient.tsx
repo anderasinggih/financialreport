@@ -210,9 +210,17 @@ export function LiveTvClient() {
 
   const spent = Number(summary?.countedExpenseTotal || 0)
   const income = Number(summary?.countedIncomeTotal || 0)
+  const excluded = Number(summary?.excludedExpenseTotal || 0)
   const net = Number(summary?.netCounted ?? income - spent)
   const netWorth = Number(dashboard?.summary?.netWorth || 0)
+  const totalAssets = Number(dashboard?.summary?.totalAssets || netWorth)
+  const totalLiabilities = Number(dashboard?.summary?.totalLiabilities || 0)
   const wallets = dashboard?.wallets?.wallets || []
+  const expCount = txs.filter((t) => t.type === "expense" && !t.excludedFromReports).length
+  const incCount = txs.filter((t) => t.type === "income" && !t.excludedFromReports).length
+  const avgExp = expCount > 0 ? Math.round(spent / expCount) : 0
+  const saveRate = income > 0 ? Math.round((net / income) * 100) : null
+  const [hoveredKpi, setHoveredKpi] = useState<string | null>(null)
 
   // Minimal spending trend curve for the ambient visual chart
   const trendData = useMemo(() => {
@@ -293,47 +301,97 @@ export function LiveTvClient() {
 
         {/* Giant Open-Canvas KPI Strip (No Card Boxes, Responsive Fibonacci Rolling Numbers) */}
         <section className="my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
-          <div className="space-y-[8px]">
+          <div
+            className="space-y-[8px]"
+            onMouseEnter={() => setHoveredKpi("spent")}
+            onMouseLeave={() => setHoveredKpi(null)}
+            onClick={() => setHoveredKpi((k) => (k === "spent" ? null : "spent"))}
+          >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Spending
             </p>
-            <p className="text-[21px] leading-[21px] font-bold tracking-tight text-red-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-red-400">
-              <RollingIDR value={spent} />
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
+              <p className="text-[21px] leading-[21px] font-bold tracking-tight text-red-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-red-400">
+                <RollingIDR value={spent} />
+              </p>
+              {hoveredKpi === "spent" && (
+                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  {expCount}x · Avg {fmtIDR(avgExp)}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="space-y-[8px]">
+          <div
+            className="space-y-[8px]"
+            onMouseEnter={() => setHoveredKpi("income")}
+            onMouseLeave={() => setHoveredKpi(null)}
+            onClick={() => setHoveredKpi((k) => (k === "income" ? null : "income"))}
+          >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Income
             </p>
-            <p className="text-[21px] leading-[21px] font-bold tracking-tight text-emerald-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-emerald-400">
-              <RollingIDR value={income} />
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
+              <p className="text-[21px] leading-[21px] font-bold tracking-tight text-emerald-600 sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px] dark:text-emerald-400">
+                <RollingIDR value={income} />
+              </p>
+              {hoveredKpi === "income" && (
+                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  {incCount}x deposits{excluded > 0 ? ` · Excl ${fmtIDR(excluded)}` : ""}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="space-y-[8px]">
+          <div
+            className="space-y-[8px]"
+            onMouseEnter={() => setHoveredKpi("net")}
+            onMouseLeave={() => setHoveredKpi(null)}
+            onClick={() => setHoveredKpi((k) => (k === "net" ? null : "net"))}
+          >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Net
             </p>
-            <p
-              className={cn(
-                "text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]",
-                net >= 0
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-red-600 dark:text-red-400"
+            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
+              <p
+                className={cn(
+                  "text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]",
+                  net >= 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-red-600 dark:text-red-400"
+                )}
+              >
+                <RollingIDR value={net} signed />
+              </p>
+              {hoveredKpi === "net" && (
+                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  {saveRate != null ? `${saveRate}% saved` : `In − Out`}
+                </span>
               )}
-            >
-              <RollingIDR value={net} signed />
-            </p>
+            </div>
           </div>
 
-          <div className="space-y-[8px]">
+          <div
+            className="space-y-[8px]"
+            onMouseEnter={() => setHoveredKpi("networth")}
+            onMouseLeave={() => setHoveredKpi(null)}
+            onClick={() => setHoveredKpi((k) => (k === "networth" ? null : "networth"))}
+          >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               Net Worth
             </p>
-            <p className="text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]">
-              <RollingIDR value={netWorth} />
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-[13px] gap-y-[5px]">
+              <p className="text-[21px] leading-[21px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px] xl:text-[55px] xl:leading-[55px]">
+                <RollingIDR value={netWorth} />
+              </p>
+              {hoveredKpi === "networth" && (
+                <span className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  Assets {fmtIDR(totalAssets)}
+                  {totalLiabilities > 0 ? ` − Debt ${fmtIDR(totalLiabilities)}` : ""} ·{" "}
+                  {wallets.length} accounts
+                </span>
+              )}
+            </div>
           </div>
         </section>
 

@@ -114,15 +114,25 @@ function KeynoteStat({
   label,
   value,
   sub,
+  detail,
   tone,
 }: {
   label: string
   value: React.ReactNode
   sub?: string
+  detail?: string
   tone?: "positive" | "negative"
 }) {
+  const [hovered, setHovered] = useState(false)
+  const caption = hovered && detail ? detail : sub
+
   return (
-    <div className="space-y-[5px]">
+    <div
+      className="space-y-[5px]"
+      onMouseEnter={() => detail && setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onClick={() => detail && setHovered((v) => !v)}
+    >
       <p className="text-[13px] leading-[21px] text-muted-foreground">{label}</p>
       <p
         className={cn(
@@ -133,8 +143,15 @@ function KeynoteStat({
       >
         {value}
       </p>
-      {sub && (
-        <p className="text-[13px] leading-[21px] text-muted-foreground">{sub}</p>
+      {caption && (
+        <p
+          className={cn(
+            "text-[13px] leading-[21px] transition-colors duration-150",
+            hovered && detail ? "font-medium text-foreground" : "text-muted-foreground"
+          )}
+        >
+          {caption}
+        </p>
       )}
     </div>
   )
@@ -269,6 +286,7 @@ export function KeynoteDeck({
   const [annualChartTab, setAnnualChartTab] = useState<"growth" | "combo" | "scatter">(
     "growth"
   )
+  const [heroHover, setHeroHover] = useState<"netWorth" | "annualNet" | null>(null)
 
   const goTo = useCallback((nextIdx: number) => {
     setIndex((curr) => {
@@ -841,13 +859,26 @@ export function KeynoteDeck({
             {/* COVER / EXECUTIVE SNAPSHOT */}
             {currentMeta.id === "cover" && (
               <>
-                <div className="space-y-[13px]">
+                <div
+                  className="space-y-[13px]"
+                  onMouseEnter={() => setHeroHover("netWorth")}
+                  onMouseLeave={() => setHeroHover(null)}
+                  onClick={() => setHeroHover((v) => (v === "netWorth" ? null : "netWorth"))}
+                >
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Anderasinggih Financial Report · {formatMonthName(data.activeMonth)}
                   </p>
-                  <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
-                    <RollingIDR value={data.summary.netWorth} />
-                  </p>
+                  <div className="flex flex-wrap items-baseline gap-x-[21px] gap-y-[8px]">
+                    <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                      <RollingIDR value={data.summary.netWorth} />
+                    </p>
+                    {heroHover === "netWorth" && (
+                      <span className="tabular text-[13px] leading-[21px] font-medium text-foreground sm:text-[16px]">
+                        Assets {fmtIDR(balanceHealth.assets)} − Debt {fmtIDR(balanceHealth.liabilities)} ·{" "}
+                        {balanceHealth.positiveCount} positive accounts
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Net Worth across all accounts · As of {data.summary.asOfDate || "-"}
                   </p>
@@ -863,6 +894,7 @@ export function KeynoteDeck({
                           ? `${cmp.byKey.income.delta >= 0 ? "+" : ""}${cmp.byKey.income.percentChange}% vs ${prevShort} · ${cmp.byKey.income.verdict}`
                           : formatMonthName(data.activeMonth)
                       }
+                      detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.income.previous)} · Delta ${cmp.byKey.income.delta >= 0 ? "+" : "-"}${fmtIDR(Math.abs(cmp.byKey.income.delta))}`}
                       tone="positive"
                     />
                   </StaggerItem>
@@ -875,6 +907,7 @@ export function KeynoteDeck({
                           ? `${cmp.byKey.spending.delta >= 0 ? "+" : ""}${cmp.byKey.spending.percentChange}% vs ${prevShort} · ${cmp.byKey.spending.verdict}`
                           : "Living expenses"
                       }
+                      detail={`Daily avg ${fmtIDR(mEval.dailyAvg)} · Excluded ${fmtIDR(mEval.excluded)}`}
                     />
                   </StaggerItem>
                   <StaggerItem>
@@ -882,6 +915,7 @@ export function KeynoteDeck({
                       label="Monthly Net"
                       value={<RollingIDR value={mEval.net} signed />}
                       sub={`vs ${prevShort} · ${cmp.byKey.net.verdict}`}
+                      detail={`In ${fmtIDR(mEval.income)} − Out ${fmtIDR(mEval.spending)} · Saving rate ${cmp.byKey.savingRate.current}%`}
                       tone={mEval.net >= 0 ? "positive" : "negative"}
                     />
                   </StaggerItem>
@@ -1146,20 +1180,33 @@ export function KeynoteDeck({
             {/* ANNUAL EXECUTIVE SUMMARY */}
             {currentMeta.id === "annual-overview" && (
               <>
-                <div className="space-y-[13px]">
+                <div
+                  className="space-y-[13px]"
+                  onMouseEnter={() => setHeroHover("annualNet")}
+                  onMouseLeave={() => setHeroHover(null)}
+                  onClick={() => setHeroHover((v) => (v === "annualNet" ? null : "annualNet"))}
+                >
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Annual Evaluation · {data.activeYear} Full Year
                   </p>
-                  <p
-                    className={cn(
-                      "tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]",
-                      annual.net >= 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-red-600 dark:text-red-400"
+                  <div className="flex flex-wrap items-baseline gap-x-[21px] gap-y-[8px]">
+                    <p
+                      className={cn(
+                        "tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]",
+                        annual.net >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      )}
+                    >
+                      <RollingIDR value={annual.net} signed />
+                    </p>
+                    {heroHover === "annualNet" && (
+                      <span className="tabular text-[13px] leading-[21px] font-medium text-foreground sm:text-[16px]">
+                        In {fmtIDR(annual.income)} − Out {fmtIDR(annual.spending)} ·{" "}
+                        {annualSavingRate ?? 0}% saved
+                      </span>
                     )}
-                  >
-                    <RollingIDR value={annual.net} signed />
-                  </p>
+                  </div>
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Full-Year Net Cashflow · {annual.totalTx} transactions
                   </p>
@@ -1170,6 +1217,8 @@ export function KeynoteDeck({
                     <KeynoteStat
                       label={`Income (${data.activeYear})`}
                       value={<RollingIDR value={annual.income} />}
+                      sub="Total income"
+                      detail={`${wrapped.surplusMonths} of ${wrapped.activeMonthsCount} months in surplus`}
                       tone="positive"
                     />
                   </StaggerItem>
@@ -1178,6 +1227,11 @@ export function KeynoteDeck({
                       label={`Spending (${data.activeYear})`}
                       value={<RollingIDR value={annual.spending} />}
                       sub={`Avg ${fmtIDR(annual.avgMonthly)} / month`}
+                      detail={
+                        wrapped.peakMonth
+                          ? `Peak ${formatMonthName(wrapped.peakMonth.month)}: ${fmtIDR(wrapped.peakMonth.total)}`
+                          : undefined
+                      }
                     />
                   </StaggerItem>
                   <StaggerItem>
@@ -1185,6 +1239,7 @@ export function KeynoteDeck({
                       label="Excluded"
                       value={<RollingIDR value={annual.excluded} />}
                       sub="Capital & loans"
+                      detail="Kept separate from living expenses"
                     />
                   </StaggerItem>
                 </StaggerGroup>
