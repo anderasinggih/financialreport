@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useId } from "react"
+import { useId, useMemo } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import { useDebouncedHover } from "@/lib/useDebouncedHover"
 import {
   Area,
@@ -26,7 +27,7 @@ import {
   ChartTooltip,
   type ChartConfig,
 } from "@/components/ui/chart"
-import { ChartReveal } from "@/components/MotionPrimitives"
+import { APPLE_EASE, APPLE_EXIT_EASE, ChartReveal } from "@/components/MotionPrimitives"
 import { RollingIDR } from "@/components/RollingCurrency"
 import type { MonthlyBreakdown, TransactionItem } from "@/lib/api"
 import { fmtCompact, fmtIDR, formatMonthName } from "@/lib/format"
@@ -156,7 +157,7 @@ export function CashflowGrowthLineChart({
   onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
   const uid = useId().replace(/:/g, "")
-  const series = buildGrowthSeries(months)
+  const series = useMemo(() => buildGrowthSeries(months), [months])
   const {
     hovered: hoveredIdx,
     onEnter: enterIdx,
@@ -348,7 +349,7 @@ export function SpendVsCountComboChart({
   onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
   const uid = useId().replace(/:/g, "")
-  const series = buildGrowthSeries(months)
+  const series = useMemo(() => buildGrowthSeries(months), [months])
   const {
     hovered: hoveredIdx,
     onEnter: enterIdx,
@@ -551,7 +552,7 @@ export function DailyCumulativeComboChart({
   onHoverChange?: (point: DailySeriesPoint | null) => void
 }) {
   const uid = useId().replace(/:/g, "")
-  const series = buildDailySeries(transactions)
+  const series = useMemo(() => buildDailySeries(transactions), [transactions])
   const {
     hovered: hoveredIdx,
     onEnter: enterIdx,
@@ -734,15 +735,19 @@ export function MonthlyExpenseScatterChart({
 }) {
   const box = chartBoxProps(height)
   const isFill = height === "fill"
-  const points: ScatterExpensePoint[] = transactions
-    .filter((t) => t.type === "expense" && !t.excludedFromReports)
-    .map((t) => ({
-      day: Number((t.date || "").slice(8, 10) || 1),
-      amount: Number(t.amount || 0),
-      date: t.date,
-      description: t.description || t.categoryLabel || t.category,
-      categoryLabel: t.categoryLabel || t.category,
-    }))
+  const points = useMemo<ScatterExpensePoint[]>(
+    () =>
+      transactions
+        .filter((t) => t.type === "expense" && !t.excludedFromReports)
+        .map((t) => ({
+          day: Number((t.date || "").slice(8, 10) || 1),
+          amount: Number(t.amount || 0),
+          date: t.date,
+          description: t.description || t.categoryLabel || t.category,
+          categoryLabel: t.categoryLabel || t.category,
+        })),
+    [transactions]
+  )
 
   const {
     hovered: hoveredIdx,
@@ -767,9 +772,8 @@ export function MonthlyExpenseScatterChart({
   const outlier = points[outlierIdx]
   const active = hoveredIdx !== null ? points[hoveredIdx] : null
 
-  function handleHover(idx: number | null) {
-    if (idx === null) leaveIdx()
-    else enterIdx(idx)
+  function handleScatterMove(idx: number | null) {
+    if (idx !== null) enterIdx(idx)
   }
 
   return (
@@ -810,8 +814,8 @@ export function MonthlyExpenseScatterChart({
           <ScatterChart
             accessibilityLayer
             margin={{ top: 8, right: 13, left: 0, bottom: 0 }}
-            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
-            onMouseLeave={() => handleHover(null)}
+            onMouseMove={(state) => handleScatterMove(resolveHoverIndex(state))}
+            onMouseLeave={leaveIdx}
           >
             <CartesianGrid />
             <XAxis
@@ -839,6 +843,7 @@ export function MonthlyExpenseScatterChart({
               data={points}
               fill="var(--color-amount)"
               isAnimationActive={false}
+              onMouseEnter={(_pt, idx) => enterIdx(idx)}
             >
               {points.map((p, idx) => (
                 <Cell
@@ -880,7 +885,7 @@ export function AnnualMonthScatterChart({
   hideFocusBar?: boolean
   onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
-  const points = buildGrowthSeries(months)
+  const points = useMemo(() => buildGrowthSeries(months), [months])
   const {
     hovered: hoveredIdx,
     onEnter: enterIdx,
@@ -898,9 +903,8 @@ export function AnnualMonthScatterChart({
   })
   const peak = points[peakIdx]
 
-  function handleHover(idx: number | null) {
-    if (idx === null) leaveIdx()
-    else enterIdx(idx)
+  function handleScatterMove(idx: number | null) {
+    if (idx !== null) enterIdx(idx)
   }
 
   return (
@@ -942,8 +946,8 @@ export function AnnualMonthScatterChart({
           <ScatterChart
             accessibilityLayer
             margin={{ top: 8, right: 13, left: 0, bottom: 0 }}
-            onMouseMove={(state) => handleHover(resolveHoverIndex(state))}
-            onMouseLeave={() => handleHover(null)}
+            onMouseMove={(state) => handleScatterMove(resolveHoverIndex(state))}
+            onMouseLeave={leaveIdx}
           >
             <CartesianGrid />
             <XAxis
@@ -970,6 +974,7 @@ export function AnnualMonthScatterChart({
               data={points}
               fill="var(--color-amount)"
               isAnimationActive={false}
+              onMouseEnter={(_pt, idx) => enterIdx(idx)}
             >
               {points.map((p, idx) => (
                 <Cell
@@ -1035,12 +1040,20 @@ export function CategoryBarChart({
     <div className={cn("flex min-w-0 flex-col", fill && "h-full min-h-0")}>
       <ChartFocusBar>
         {active ? (
-          <>
+          <div className="flex w-full flex-wrap items-baseline justify-between gap-x-[13px] gap-y-[3px]">
             <span className="truncate font-semibold text-foreground">{active.label}</span>
-            <span className="tabular font-semibold text-foreground">
-              <RollingIDR value={active.amount} fast /> · {active.sharePercent}%
+            <span
+              className={cn(
+                "tabular font-bold text-foreground",
+                fill && "text-[21px] leading-[21px]"
+              )}
+            >
+              <RollingIDR value={active.amount} fast />{" "}
+              <span className="text-[13px] font-normal text-muted-foreground">
+                · {active.sharePercent}%
+              </span>
             </span>
-          </>
+          </div>
         ) : (
           <LegendDot color="var(--chart-1)" label={`Top: ${items[0].label} (${items[0].sharePercent}%)`} />
         )}
@@ -1065,6 +1078,10 @@ export function CategoryBarChart({
                 ? { left: 5, right: 89, top: 8, bottom: 8 }
                 : { left: 5, right: 8, top: 5, bottom: 5 }
             }
+            onMouseMove={(state) => {
+              const idx = resolveHoverIndex(state)
+              if (idx !== null) enterBar(idx)
+            }}
             onMouseLeave={leaveBar}
           >
             <CartesianGrid horizontal={false} />
@@ -1087,7 +1104,6 @@ export function CategoryBarChart({
               background={fill ? { fill: "var(--muted)", radius: 8 } : undefined}
               isAnimationActive={false}
               onMouseEnter={(_d, idx) => enterBar(idx)}
-              onMouseLeave={leaveBar}
             >
               {enriched.map((item, idx) => (
                 <Cell
@@ -1152,48 +1168,54 @@ export function CategoryDonutChart({
   onHoverSlice?: (slice: (DonutCategoryItem & { fill: string }) | null) => void
   onSelect?: (category: string) => void
 }) {
+  const { data, total } = useMemo(() => {
+    const nonZero = items.filter((it) => Number(it.amount) > 0)
+    const sum = nonZero.reduce((acc, it) => acc + Number(it.amount || 0), 0)
+    const top5 = nonZero.slice(0, 5)
+    const rest = nonZero.slice(5)
+    const slices =
+      rest.length > 0
+        ? [
+            ...top5,
+            {
+              category: "__other__",
+              label: "Other",
+              amount: rest.reduce((acc, it) => acc + Number(it.amount || 0), 0),
+              sharePercent: Number(
+                rest.reduce((acc, it) => acc + Number(it.sharePercent || 0), 0).toFixed(1)
+              ),
+            },
+          ]
+        : top5
+    return {
+      total: sum,
+      data: slices.map((slice, idx) => ({
+        ...slice,
+        fill: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+      })),
+    }
+  }, [items])
+
   const {
     hovered: hoverSource,
     onEnter: enter,
     onLeave: leave,
-    clearNow,
   } = useDebouncedHover<{
     idx: number
     from: "pie" | "list"
-  }>(500)
-  const nonZero = items.filter((it) => Number(it.amount) > 0)
-
-  const total = nonZero.reduce((acc, it) => acc + Number(it.amount || 0), 0)
-  const top5 = nonZero.slice(0, 5)
-  const rest = nonZero.slice(5)
-  const slices =
-    rest.length > 0
-      ? [
-          ...top5,
-          {
-            category: "__other__",
-            label: "Other",
-            amount: rest.reduce((acc, it) => acc + Number(it.amount || 0), 0),
-            sharePercent: Number(
-              rest.reduce((acc, it) => acc + Number(it.sharePercent || 0), 0).toFixed(1)
-            ),
-          },
-        ]
-      : top5
-
-  const data = slices.map((slice, idx) => ({
-    ...slice,
-    fill: DONUT_PALETTE[idx % DONUT_PALETTE.length],
-  }))
+  }>(
+    500,
+    (src) => {
+      const slice = src ? data[src.idx] ?? null : null
+      onHoverSlice?.(slice)
+    },
+    (a, b) => a.idx === b.idx && a.from === b.from
+  )
 
   const activeIdx = hoverSource?.idx ?? null
   const activeSlice = activeIdx !== null ? data[activeIdx] || null : null
 
-  useEffect(() => {
-    onHoverSlice?.(activeSlice)
-  }, [activeSlice, onHoverSlice])
-
-  if (nonZero.length === 0) {
+  if (data.length === 0) {
     return (
       <p className="py-[34px] text-center text-[13px] leading-[21px] text-muted-foreground">
         No expenses recorded for this period yet.
@@ -1217,6 +1239,7 @@ export function CategoryDonutChart({
           !hideSidePanel && "sm:col-span-6",
           fill && "h-full min-h-[260px] lg:min-h-[340px]"
         )}
+        onMouseLeave={leave}
       >
         <ChartReveal mode="bloom" className={box.wrapperClass}>
           <ChartContainer config={DONUT_CONFIG} className={box.containerClass} style={box.style}>
@@ -1232,7 +1255,6 @@ export function CategoryDonutChart({
                 paddingAngle={2}
                 isAnimationActive={false}
                 onMouseEnter={(_d, idx) => enter({ idx, from: "pie" })}
-                onMouseLeave={leave}
               >
                 {data.map((entry, idx) => (
                   <Cell
@@ -1295,72 +1317,87 @@ export function CategoryDonutChart({
       {/* Side Inspector / Breakdown List */}
       {!hideSidePanel && (
         <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
-          {hoverSource?.from === "pie" && activeSlice ? (
-            <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-all duration-500 ease-out">
-              <div className="flex items-center gap-[8px]">
-                <span
-                  className="size-[10px] shrink-0 rounded-full"
-                  style={{ backgroundColor: activeSlice.fill }}
-                />
-                <span className="text-[13px] leading-[21px] font-medium text-muted-foreground sm:text-[16px]">
-                  {activeSlice.label}
-                </span>
-              </div>
-              <p
-                className={cn(
-                  "tabular font-bold tracking-tight text-foreground",
-                  fill
-                    ? "text-[34px] leading-[34px] sm:text-[55px] sm:leading-[55px]"
-                    : "text-[34px] leading-[34px]"
-                )}
+          <AnimatePresence mode="wait">
+            {hoverSource?.from === "pie" && activeSlice ? (
+              <motion.div
+                key="donut-pie-spot"
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                exit={{ opacity: 0, x: -8, transition: { duration: 0.28, ease: APPLE_EXIT_EASE } }}
+                className="w-full origin-left space-y-[8px]"
               >
-                <RollingIDR value={activeSlice.amount} fast />
-              </p>
-              <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
-                {activeSlice.sharePercent}%{" "}
-                <span className="text-[13px] font-normal">
-                  of total {centerLabel.toLowerCase()}
-                </span>
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-border" onMouseLeave={clearNow}>
-              {data.map((slice, idx) => {
-                const isFocused = activeIdx === idx
-                const isDimmed = activeIdx !== null && activeIdx !== idx
-                return (
-                  <button
-                    key={slice.category}
-                    type="button"
-                    disabled={!onSelect || slice.category === "__other__"}
-                    onMouseEnter={() => enter({ idx, from: "list" })}
-                    onClick={
-                      onSelect && slice.category !== "__other__"
-                        ? () => onSelect(slice.category)
-                        : undefined
-                    }
-                    className={cn(
-                      "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-500 ease-out disabled:cursor-default",
-                      isDimmed && "opacity-20",
-                      isFocused && "scale-[1.03] font-semibold text-foreground"
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-[8px]">
-                      <span
-                        className="size-[8px] shrink-0 rounded-full"
-                        style={{ backgroundColor: slice.fill }}
-                      />
-                      <span className="truncate font-medium">{slice.label}</span>
-                    </span>
-                    <span className="tabular shrink-0 text-muted-foreground">
-                      {isFocused ? <RollingIDR value={slice.amount} fast /> : fmtCompact(slice.amount)} ·{" "}
-                      {slice.sharePercent}%
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
+                <div className="flex items-center gap-[8px]">
+                  <span
+                    className="size-[10px] shrink-0 rounded-full"
+                    style={{ backgroundColor: activeSlice.fill }}
+                  />
+                  <span className="text-[13px] leading-[21px] font-medium text-muted-foreground sm:text-[16px]">
+                    {activeSlice.label}
+                  </span>
+                </div>
+                <p
+                  className={cn(
+                    "tabular font-bold tracking-tight text-foreground",
+                    fill
+                      ? "text-[34px] leading-[34px] sm:text-[55px] sm:leading-[55px]"
+                      : "text-[34px] leading-[34px]"
+                  )}
+                >
+                  <RollingIDR value={activeSlice.amount} fast />
+                </p>
+                <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+                  {activeSlice.sharePercent}%{" "}
+                  <span className="text-[13px] font-normal">
+                    of total {centerLabel.toLowerCase()}
+                  </span>
+                </p>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="donut-list"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                className="divide-y divide-border"
+                onMouseLeave={leave}
+              >
+                {data.map((slice, idx) => {
+                  const isFocused = activeIdx === idx
+                  const isDimmed = activeIdx !== null && activeIdx !== idx
+                  return (
+                    <button
+                      key={slice.category}
+                      type="button"
+                      disabled={!onSelect || slice.category === "__other__"}
+                      onMouseEnter={() => enter({ idx, from: "list" })}
+                      onClick={
+                        onSelect && slice.category !== "__other__"
+                          ? () => onSelect(slice.category)
+                          : undefined
+                      }
+                      className={cn(
+                        "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-500 ease-out disabled:cursor-default",
+                        isDimmed && "opacity-20",
+                        isFocused && "scale-[1.03] font-semibold text-foreground"
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-[8px]">
+                        <span
+                          className="size-[8px] shrink-0 rounded-full"
+                          style={{ backgroundColor: slice.fill }}
+                        />
+                        <span className="truncate font-medium">{slice.label}</span>
+                      </span>
+                      <span className="tabular shrink-0 text-muted-foreground">
+                        {isFocused ? <RollingIDR value={slice.amount} fast /> : fmtCompact(slice.amount)} ·{" "}
+                        {slice.sharePercent}%
+                      </span>
+                    </button>
+                  )
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </div>
@@ -1385,18 +1422,21 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
     hovered: hoverSource,
     onEnter: enter,
     onLeave: leave,
-    clearNow,
   } = useDebouncedHover<{
     idx: number
     from: "pie" | "list"
-  }>(500)
+  }>(500, undefined, (a, b) => a.idx === b.idx && a.from === b.from)
   const total = buckets.reduce((acc, b) => acc + Number(b.amount || 0), 0)
-  const data = buckets
-    .filter((b) => b.amount > 0)
-    .map((b) => ({
-      ...b,
-      fill: MIX_COLORS[b.id] || "var(--chart-5)",
-    }))
+  const data = useMemo(
+    () =>
+      buckets
+        .filter((b) => b.amount > 0)
+        .map((b) => ({
+          ...b,
+          fill: MIX_COLORS[b.id] || "var(--chart-5)",
+        })),
+    [buckets]
+  )
 
   if (data.length === 0) {
     return (
@@ -1411,7 +1451,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
 
   return (
     <div className="grid items-center gap-[13px] sm:grid-cols-12">
-      <div className="sm:col-span-5">
+      <div className="sm:col-span-5" onMouseLeave={leave}>
         <ChartReveal mode="bloom" className="h-[195px] w-full min-w-0">
           <ChartContainer config={DONUT_CONFIG} className="aspect-auto h-full w-full min-w-0">
             <PieChart>
@@ -1426,7 +1466,6 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                 paddingAngle={2}
                 isAnimationActive={false}
                 onMouseEnter={(_d, idx) => enter({ idx, from: "pie" })}
-                onMouseLeave={leave}
               >
                 {data.map((entry, idx) => (
                   <Cell
@@ -1473,72 +1512,87 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
       </div>
 
       <div className="flex min-h-[155px] flex-col justify-center sm:col-span-7">
-        {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-all duration-500 ease-out">
-            <div className="flex items-center gap-[8px]">
-              <span
-                className="size-[10px] shrink-0 rounded-full"
-                style={{ backgroundColor: activeSlice.fill }}
-              />
-              <span className="text-[13px] leading-[21px] font-medium text-muted-foreground">
-                {activeSlice.label}
-              </span>
-            </div>
-            <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight text-foreground">
-              <RollingIDR value={activeSlice.amount} fast />
-            </p>
-            <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
-              {activeSlice.sharePercent}%{" "}
-              <span className="text-[13px] font-normal">of total spending</span>
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-[13px]" onMouseLeave={clearNow}>
-            <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
-              {data.map((b, idx) => (
-                <div
-                  key={b.id}
-                  onMouseEnter={() => enter({ idx, from: "list" })}
-                  className={cn(
-                    "transition-opacity duration-500 ease-out",
-                    activeIdx !== null && activeIdx !== idx && "opacity-20"
-                  )}
-                  style={{ width: `${b.sharePercent}%`, backgroundColor: b.fill }}
+        <AnimatePresence mode="wait">
+          {hoverSource?.from === "pie" && activeSlice ? (
+            <motion.div
+              key="mix-pie-spot"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0, transition: { duration: 0.36, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, x: -8, transition: { duration: 0.28, ease: APPLE_EXIT_EASE } }}
+              className="w-full origin-left space-y-[8px]"
+            >
+              <div className="flex items-center gap-[8px]">
+                <span
+                  className="size-[10px] shrink-0 rounded-full"
+                  style={{ backgroundColor: activeSlice.fill }}
                 />
-              ))}
-            </div>
-
-            <div className="divide-y divide-border">
-              {data.map((b, idx) => {
-                const isFocused = activeIdx === idx
-                const isDimmed = activeIdx !== null && activeIdx !== idx
-                return (
+                <span className="text-[13px] leading-[21px] font-medium text-muted-foreground">
+                  {activeSlice.label}
+                </span>
+              </div>
+              <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight text-foreground">
+                <RollingIDR value={activeSlice.amount} fast />
+              </p>
+              <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+                {activeSlice.sharePercent}%{" "}
+                <span className="text-[13px] font-normal">of total spending</span>
+              </p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="mix-list"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.36, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+              className="space-y-[13px]"
+              onMouseLeave={leave}
+            >
+              <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
+                {data.map((b, idx) => (
                   <div
                     key={b.id}
                     onMouseEnter={() => enter({ idx, from: "list" })}
                     className={cn(
-                      "flex origin-left items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
-                      isDimmed && "opacity-20",
-                      isFocused && "scale-[1.03] font-semibold text-foreground"
+                      "transition-opacity duration-500 ease-out",
+                      activeIdx !== null && activeIdx !== idx && "opacity-20"
                     )}
-                  >
-                    <span className="inline-flex items-center gap-[8px] font-medium">
-                      <span
-                        className="size-[8px] rounded-full"
-                        style={{ backgroundColor: b.fill }}
-                      />
-                      <span>{b.label}</span>
-                    </span>
-                    <span className="tabular text-muted-foreground">
-                      {isFocused ? <RollingIDR value={b.amount} fast /> : fmtIDR(b.amount)} ·{" "}
-                      {b.sharePercent}%
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
+                    style={{ width: `${b.sharePercent}%`, backgroundColor: b.fill }}
+                  />
+                ))}
+              </div>
+
+              <div className="divide-y divide-border">
+                {data.map((b, idx) => {
+                  const isFocused = activeIdx === idx
+                  const isDimmed = activeIdx !== null && activeIdx !== idx
+                  return (
+                    <div
+                      key={b.id}
+                      onMouseEnter={() => enter({ idx, from: "list" })}
+                      className={cn(
+                        "flex origin-left items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                        isDimmed && "opacity-20",
+                        isFocused && "scale-[1.03] font-semibold text-foreground"
+                      )}
+                    >
+                      <span className="inline-flex items-center gap-[8px] font-medium">
+                        <span
+                          className="size-[8px] rounded-full"
+                          style={{ backgroundColor: b.fill }}
+                        />
+                        <span>{b.label}</span>
+                      </span>
+                      <span className="tabular text-muted-foreground">
+                        {isFocused ? <RollingIDR value={b.amount} fast /> : fmtIDR(b.amount)} ·{" "}
+                        {b.sharePercent}%
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   )
@@ -1592,55 +1646,79 @@ export function BalanceSheetChart({
         fill && "flex h-full min-h-0 flex-col gap-[13px] space-y-0"
       )}
     >
-      <div className="shrink-0 border-b border-border/60 pb-[13px] text-[13px] leading-[21px]">
-        {active ? (
-          <div className="flex items-baseline justify-between gap-[13px]">
-            <p className="truncate font-semibold text-foreground">{active.name}</p>
-            <p
-              className={cn(
-                "tabular shrink-0 text-[21px] leading-[21px] font-bold",
-                active.balance >= 0
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-red-600 dark:text-red-400"
-              )}
+      <div className="min-h-[46px] shrink-0 border-b border-border/60 pb-[13px] text-[13px] leading-[21px]">
+        <AnimatePresence mode="wait">
+          {active ? (
+            <motion.div
+              key="bs-active"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.25, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.2, ease: APPLE_EXIT_EASE } }}
+              className="flex items-baseline justify-between gap-[13px]"
             >
-              <RollingIDR value={active.balance} fast />
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-[8px]">
-            <div className="min-w-0">
-              <p className="truncate text-[12px] text-muted-foreground">Assets</p>
-              <p className="tabular truncate font-semibold text-emerald-600 dark:text-emerald-400">
-                {fmtCompact(assets)}
-              </p>
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-[12px] text-muted-foreground">Liabilities</p>
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-foreground">{active.name}</p>
+                <p className="text-[12px] text-muted-foreground">
+                  {active.balance >= 0 && assets > 0
+                    ? `${((active.balance / assets) * 100).toFixed(1)}% of total assets`
+                    : active.balance < 0
+                    ? "Negative liability balance"
+                    : "Zero balance"}
+                </p>
+              </div>
               <p
                 className={cn(
-                  "tabular truncate font-semibold",
-                  liabilities > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
-                )}
-              >
-                {fmtCompact(liabilities)}
-              </p>
-            </div>
-            <div className="min-w-0 text-right">
-              <p className="truncate text-[12px] text-muted-foreground">Net Worth</p>
-              <p
-                className={cn(
-                  "tabular truncate font-semibold",
-                  netWorth >= 0
+                  "tabular shrink-0 font-bold",
+                  fill ? "text-[34px] leading-[34px]" : "text-[21px] leading-[21px]",
+                  active.balance >= 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-red-600 dark:text-red-400"
                 )}
               >
-                {fmtCompact(netWorth)}
+                <RollingIDR value={active.balance} fast />
               </p>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="bs-summary"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.25, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.2, ease: APPLE_EXIT_EASE } }}
+              className="grid grid-cols-3 gap-[8px]"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-[12px] text-muted-foreground">Assets</p>
+                <p className="tabular truncate font-semibold text-emerald-600 dark:text-emerald-400">
+                  {fmtCompact(assets)}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] text-muted-foreground">Liabilities</p>
+                <p
+                  className={cn(
+                    "tabular truncate font-semibold",
+                    liabilities > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
+                  )}
+                >
+                  {fmtCompact(liabilities)}
+                </p>
+              </div>
+              <div className="min-w-0 text-right">
+                <p className="truncate text-[12px] text-muted-foreground">Net Worth</p>
+                <p
+                  className={cn(
+                    "tabular truncate font-semibold",
+                    netWorth >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  )}
+                >
+                  {fmtCompact(netWorth)}
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {rows.length === 0 ? (
@@ -1662,6 +1740,10 @@ export function BalanceSheetChart({
               data={rows}
               layout="vertical"
               margin={{ left: 5, right: 13, top: 5, bottom: 5 }}
+              onMouseMove={(state) => {
+                const idx = resolveHoverIndex(state)
+                if (idx !== null) enterBar(idx)
+              }}
               onMouseLeave={leaveBar}
             >
               <CartesianGrid horizontal={false} />
@@ -1689,7 +1771,6 @@ export function BalanceSheetChart({
                 barSize={21}
                 isAnimationActive={false}
                 onMouseEnter={(_d, idx) => enterBar(idx)}
-                onMouseLeave={leaveBar}
               >
                 {rows.map((entry, idx) => (
                   <Cell

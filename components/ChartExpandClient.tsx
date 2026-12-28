@@ -28,6 +28,7 @@ import {
   SpendVsCountComboChart,
 } from "@/components/ReportCharts"
 import { ChartHealthNote, MetricCard } from "@/components/ReportSlides"
+import { SpotlightGroup } from "@/components/Spotlight"
 import { TransactionDetailDialog } from "@/components/TransactionDetailDialog"
 import {
   buildCategoryMovers,
@@ -310,30 +311,34 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Total Income"
             value={fmtIDR(totalIncome)}
             note={`${series.length} months`}
+            detail={`Avg ${fmtIDR(Math.round(totalIncome / Math.max(1, series.length)))} / month`}
             tone="positive"
           />
           <MetricCard
             label="Total Spending"
             value={fmtIDR(totalSpend)}
             note={peak ? `Peak: ${peak.fullName}` : "-"}
+            detail={peak ? `Peak ${fmtIDR(peak.spending)} (${peak.txCount}x)` : undefined}
           />
           <MetricCard
             label="Net Cashflow"
             value={fmtIDR(net)}
             note={saveRate != null ? `${saveRate}% saving rate` : "No income recorded"}
+            detail={`In ${fmtIDR(totalIncome)} − Out ${fmtIDR(totalSpend)}`}
             tone={net >= 0 ? "positive" : "negative"}
           />
           <MetricCard
             label="Avg per Expense"
             value={fmtIDR(avgTicket)}
             note={`${totalTx} expense transactions`}
+            detail={`Across ${series.length} months (${Math.round(totalTx / Math.max(1, series.length))}x/mo)`}
           />
-        </div>
+        </SpotlightGroup>
 
         <Card className="min-w-0">
           <CardHeader>
@@ -463,28 +468,32 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Month Cumulative"
             value={fmtIDR(total)}
             note={formatMonthName(data.activeMonth)}
+            detail={`${activeDays.length} active spending days recorded`}
           />
           <MetricCard
             label="Active Spend Days"
             value={`${activeDays.length} days`}
             note={`Out of ${daily.length} days tracked`}
+            detail={`${Math.max(0, daily.length - activeDays.length)} zero-spend days`}
           />
           <MetricCard
             label="Avg on Spend Days"
             value={fmtIDR(avgDay)}
             note="Excluding zero-spend days"
+            detail={`Overall daily mean: ${fmtIDR(daily.length ? Math.round(total / daily.length) : 0)}/day`}
           />
           <MetricCard
             label="Biggest Day"
             value={peak ? fmtIDR(peak.dailySpend) : "-"}
             note={peak ? `Day ${peak.day}` : "-"}
+            detail={peak && total > 0 ? `${Math.round((peak.dailySpend / total) * 100)}% of monthly spend` : undefined}
           />
-        </div>
+        </SpotlightGroup>
 
         <Card className="min-w-0">
           <CardHeader>
@@ -561,28 +570,32 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Expenses Plotted"
             value={`${expenses.length}`}
             note={formatMonthName(data.activeMonth)}
+            detail={`Total ${fmtIDR(total)} across ${expenses.length} items`}
           />
           <MetricCard
             label="Average Expense"
             value={fmtIDR(avg)}
             note="Mean purchase amount"
+            detail={`${expenses.length - aboveAvg} items below monthly mean`}
           />
           <MetricCard
             label="Largest Purchase"
             value={largest ? fmtIDR(largest.amount) : "-"}
             note={largest ? largest.description || largest.categoryLabel || "-" : "-"}
+            detail={largest ? `${largest.date} · ${largest.categoryLabel || largest.category}` : undefined}
           />
           <MetricCard
             label="Above Average"
             value={`${aboveAvg} items`}
             note="Purchases above monthly mean"
+            detail={`${expenses.length > 0 ? Math.round((aboveAvg / expenses.length) * 100) : 0}% of total transactions`}
           />
-        </div>
+        </SpotlightGroup>
 
         <Card className="min-w-0">
           <CardHeader>
@@ -666,30 +679,34 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label={formatMonthName(data.activeMonth)}
             value={fmtIDR(data.selectedBreakdown.total)}
             note="Total spending this month"
+            detail={`Delta ${netDelta >= 0 ? "+" : "-"}${fmtIDR(Math.abs(netDelta))} vs ${prevName}`}
           />
           <MetricCard
             label={prevName}
             value={fmtIDR(data.selectedBreakdown.previousTotal)}
             note="Previous month total"
+            detail="Baseline month for comparison"
           />
           <MetricCard
             label="Biggest Increase"
             value={topInc ? `+${fmtIDR(topInc.delta)}` : "-"}
             note={topInc ? topInc.label : "No increases"}
+            detail={topInc ? `${fmtIDR(topInc.previous)} → ${fmtIDR(topInc.current)}` : undefined}
             tone={topInc ? "negative" : undefined}
           />
           <MetricCard
             label="Biggest Saving"
             value={topSav ? `-${fmtIDR(Math.abs(topSav.delta))}` : "-"}
             note={topSav ? topSav.label : netDelta < 0 ? "Overall down" : "No drops"}
+            detail={topSav ? `${fmtIDR(topSav.previous)} → ${fmtIDR(topSav.current)}` : undefined}
             tone={topSav ? "positive" : undefined}
           />
-        </div>
+        </SpotlightGroup>
 
         <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
           {movers.allMovers.map((m) => (
@@ -770,32 +787,36 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Total Assets"
             value={fmtIDR(health.assets)}
             note={`${health.positiveCount} positive accounts`}
+            detail={`Across ${health.positiveCount} healthy balances`}
             tone="positive"
           />
           <MetricCard
             label="Total Liabilities"
             value={fmtIDR(health.liabilities)}
             note={health.liabilities === 0 ? "No debt recorded" : "Debt & negative balances"}
+            detail={`${health.negativeCount} negative account(s)`}
             tone={health.liabilities > 0 ? "negative" : undefined}
           />
           <MetricCard
             label="Net Worth"
             value={fmtIDR(health.netWorth)}
             note="Assets minus liabilities"
+            detail={`In ${fmtIDR(health.assets)} − Debt ${fmtIDR(health.liabilities)}`}
             tone={health.netWorth >= 0 ? "positive" : "negative"}
           />
           <MetricCard
             label="Account Health"
             value={health.negativeCount === 0 ? "All Healthy" : `${health.negativeCount} Negative`}
             note={`${wallets.length} active accounts`}
+            detail={health.badge}
             tone={health.negativeCount === 0 ? "positive" : "negative"}
           />
-        </div>
+        </SpotlightGroup>
 
         <Card className="min-w-0">
           <CardHeader>
@@ -953,28 +974,32 @@ function ExpandedBody({
 
   return (
     <div className="space-y-[21px]">
-      <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+      <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           label="Total Spend"
           value={fmtIDR(totalCatSpend)}
           note={isAnnual ? `${data.activeYear} full year` : formatMonthName(data.activeMonth)}
+          detail={`Across ${catRows.reduce((a, b) => a + b.count, 0)} expenses`}
         />
         <MetricCard
           label="Top Category"
           value={top ? top.label : "-"}
           note={top ? fmtIDR(top.amount) : "-"}
+          detail={top ? `${top.sharePercent}% share (${top.count}x)` : undefined}
         />
         <MetricCard
           label="Top 3 Share"
           value={`${top3Share}%`}
           note="Concentration of top 3 needs"
+          detail={catRows.slice(0, 3).map((c) => c.label).join(", ") || undefined}
         />
         <MetricCard
           label="Categories Active"
           value={`${catRows.length}`}
           note="Click any row or bar to filter"
+          detail={top ? `#1 ${top.label} leads spending` : undefined}
         />
-      </div>
+      </SpotlightGroup>
 
       <div className="grid gap-[21px] lg:grid-cols-2">
         <Card className="min-w-0">

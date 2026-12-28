@@ -2,6 +2,8 @@
 
 import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
+import { AnimatePresence, motion } from "motion/react"
+import { SpotlightGroup, useSpotlightItem } from "@/components/Spotlight"
 import { useDebouncedHover } from "@/lib/useDebouncedHover"
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -23,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { PageReveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives"
+import { APPLE_EASE, APPLE_EXIT_EASE, PageReveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives"
 import { NextMonthPlanCard } from "@/components/NextMonthPlanCard"
 import { RollingIDR } from "@/components/RollingCurrency"
 import { TransactionTypeBadge } from "@/components/TransactionTypeBadge"
@@ -93,38 +95,51 @@ export function MetricCard({
   note,
   detail,
   tone,
+  spotlightId,
 }: {
   label: string
   value: ReactNode
   note: string
   detail?: ReactNode
   tone?: "positive" | "negative"
+  spotlightId?: string
 }) {
-  const { hovered, onEnter, onLeave, clearNow } = useDebouncedHover<boolean>(500)
-  const isHovered = Boolean(hovered)
+  const groupItem = useSpotlightItem(spotlightId || label)
+  const local = useDebouncedHover<boolean>(500)
+  const isHovered = groupItem ? groupItem.isActive : Boolean(local.hovered)
+  const isDimmed = groupItem ? groupItem.isDimmed : false
   const showingDetail = Boolean(isHovered && detail)
 
   return (
     <Card
       size="sm"
       className={cn(
-        "transition-all duration-500 ease-out group-hover/spotlight:opacity-25 hover:!opacity-100",
-        isHovered && "!scale-[1.03] !opacity-100",
+        "transition-all duration-500 ease-out",
+        isDimmed && "scale-[0.98] opacity-25",
+        isHovered && "z-10 scale-[1.04] border-foreground/30 shadow-sm",
         detail && "cursor-default"
       )}
-      onMouseEnter={() => detail && onEnter(true)}
-      onMouseLeave={onLeave}
+      onMouseEnter={() => {
+        if (groupItem) groupItem.onEnter()
+        else if (detail) local.onEnter(true)
+      }}
+      onMouseLeave={() => {
+        if (groupItem) groupItem.onLeave()
+        else local.onLeave()
+      }}
       onClick={() => {
         if (!detail) return
-        if (isHovered) clearNow()
-        else onEnter(true)
+        if (groupItem) groupItem.onToggle()
+        else if (isHovered) local.clearNow()
+        else local.onEnter(true)
       }}
     >
       <CardHeader className="pb-[5px]">
         <CardDescription>{label}</CardDescription>
         <CardTitle
           className={cn(
-            "tabular text-[21px] leading-[21px] font-bold tracking-tight",
+            "tabular origin-left text-[21px] leading-[21px] font-bold tracking-tight transition-transform duration-500 ease-out",
+            isHovered && "scale-[1.06]",
             tone === "positive" && "text-emerald-600 dark:text-emerald-400",
             tone === "negative" && "text-red-600 dark:text-red-400"
           )}
@@ -132,13 +147,21 @@ export function MetricCard({
           {value}
         </CardTitle>
       </CardHeader>
-      <CardContent
-        className={cn(
-          "pt-0 text-[13px] leading-[21px] transition-colors duration-500 ease-out",
-          showingDetail ? "font-medium text-foreground" : "text-muted-foreground"
-        )}
-      >
-        {showingDetail ? detail : note}
+      <CardContent className="min-h-[21px] pt-0 text-[13px] leading-[21px]">
+        <AnimatePresence mode="wait">
+          <motion.span
+            key={showingDetail ? "detail" : "note"}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.25, ease: APPLE_EASE } }}
+            exit={{ opacity: 0, transition: { duration: 0.18, ease: APPLE_EXIT_EASE } }}
+            className={cn(
+              "block",
+              showingDetail ? "font-medium text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {showingDetail ? detail : note}
+          </motion.span>
+        </AnimatePresence>
       </CardContent>
     </Card>
   )
@@ -192,6 +215,7 @@ function ExpandAction({
 export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
   const { period, overall, items } = extractBudgetStatus(data)
   const rows = overall ? [overall, ...items] : items
+  const { hovered: hoveredCat, onEnter, onLeave } = useDebouncedHover<string>(500)
 
   return (
     <Card>
@@ -219,30 +243,52 @@ export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
             No monthly budgets set in Worthful yet. Set category limits in Worthful to track safe spending allowances here automatically.
           </p>
         ) : (
-          <div className="space-y-[13px]">
+          <div className="space-y-[13px]" onMouseLeave={onLeave}>
             {rows.map((r) => {
               const barColor = r.overBudget
                 ? "bg-red-500"
                 : r.percentUsed >= 80
                 ? "bg-amber-500"
                 : "bg-emerald-500"
+              const isFocused = hoveredCat === r.category
+              const isDimmed = hoveredCat !== null && hoveredCat !== r.category
+              const safePerDay =
+                !r.overBudget && period.daysLeft > 0
+                  ? Math.round(r.remaining / period.daysLeft)
+                  : 0
               return (
-                <div key={r.category} className="space-y-[5px]">
+                <div
+                  key={r.category}
+                  onMouseEnter={() => onEnter(r.category)}
+                  className={cn(
+                    "origin-left space-y-[5px] transition-all duration-500 ease-out",
+                    isDimmed && "opacity-25",
+                    isFocused && "scale-[1.02]"
+                  )}
+                >
                   <div className="flex items-baseline justify-between gap-[8px] text-[13px] leading-[21px]">
                     <span className="font-medium">{r.label}</span>
                     <span className="tabular text-muted-foreground">
-                      {fmtIDR(r.spent)} / {fmtIDR(r.limit)} ({r.percentUsed}%)
+                      {isFocused ? <RollingIDR value={r.spent} fast /> : fmtIDR(r.spent)} /{" "}
+                      {fmtIDR(r.limit)} ({r.percentUsed}%)
                     </span>
                   </div>
                   <div className="h-[8px] w-full overflow-hidden rounded-[5px] bg-muted">
                     <div
-                      className={cn("h-full rounded-[5px]", barColor)}
+                      className={cn("h-full rounded-[5px] transition-all duration-500", barColor)}
                       style={{ width: `${Math.min(100, r.percentUsed)}%` }}
                     />
                   </div>
-                  <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                  <p
+                    className={cn(
+                      "tabular text-[13px] leading-[21px] transition-colors duration-500",
+                      isFocused ? "font-medium text-foreground" : "text-muted-foreground"
+                    )}
+                  >
                     {r.overBudget
                       ? `Over by ${fmtIDR(Math.abs(r.remaining))}`
+                      : isFocused && safePerDay > 0
+                      ? `${fmtIDR(r.remaining)} left · Safe pace ${fmtIDR(safePerDay)}/day`
                       : `${fmtIDR(r.remaining)} left`}
                   </p>
                 </div>
@@ -282,6 +328,7 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
   const prevLabel = movers.previousMonth
     ? formatMonthName(movers.previousMonth)
     : "previous month"
+  const { hovered: hoveredKey, onEnter, onLeave } = useDebouncedHover<string>(500)
 
   return (
     <Card>
@@ -296,7 +343,7 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
             No previous month data available to compare.
           </p>
         ) : (
-          <div className="grid gap-[21px] sm:grid-cols-2">
+          <div className="grid gap-[21px] sm:grid-cols-2" onMouseLeave={onLeave}>
             <div className="space-y-[8px]">
               <p className="text-[13px] leading-[21px] font-semibold">Top Increases</p>
               {movers.increases.length === 0 ? (
@@ -305,17 +352,34 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
                 </p>
               ) : (
                 <div className="divide-y divide-border">
-                  {movers.increases.map((m) => (
-                    <div
-                      key={m.category}
-                      className="flex items-baseline justify-between gap-[8px] py-[8px] text-[13px] leading-[21px]"
-                    >
-                      <span className="truncate font-medium">{m.label}</span>
-                      <span className="tabular shrink-0 text-red-600 dark:text-red-400">
-                        +{fmtIDR(m.delta)}
-                      </span>
-                    </div>
-                  ))}
+                  {movers.increases.map((m) => {
+                    const key = `inc-${m.category}`
+                    const isFocused = hoveredKey === key
+                    const isDimmed = hoveredKey !== null && hoveredKey !== key
+                    return (
+                      <div
+                        key={m.category}
+                        onMouseEnter={() => onEnter(key)}
+                        className={cn(
+                          "origin-left py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                          isDimmed && "opacity-25",
+                          isFocused && "scale-[1.03]"
+                        )}
+                      >
+                        <div className="flex items-baseline justify-between gap-[8px]">
+                          <span className="truncate font-medium">{m.label}</span>
+                          <span className="tabular shrink-0 font-semibold text-red-600 dark:text-red-400">
+                            +{isFocused ? <RollingIDR value={m.delta} fast /> : fmtIDR(m.delta)}
+                          </span>
+                        </div>
+                        {isFocused && (
+                          <p className="tabular text-[12px] text-muted-foreground">
+                            {fmtIDR(m.previous)} → {fmtIDR(m.current)}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -328,17 +392,34 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
                 </p>
               ) : (
                 <div className="divide-y divide-border">
-                  {movers.savings.map((m) => (
-                    <div
-                      key={m.category}
-                      className="flex items-baseline justify-between gap-[8px] py-[8px] text-[13px] leading-[21px]"
-                    >
-                      <span className="truncate font-medium">{m.label}</span>
-                      <span className="tabular shrink-0 text-emerald-600 dark:text-emerald-400">
-                        -{fmtIDR(Math.abs(m.delta))}
-                      </span>
-                    </div>
-                  ))}
+                  {movers.savings.map((m) => {
+                    const key = `sav-${m.category}`
+                    const isFocused = hoveredKey === key
+                    const isDimmed = hoveredKey !== null && hoveredKey !== key
+                    return (
+                      <div
+                        key={m.category}
+                        onMouseEnter={() => onEnter(key)}
+                        className={cn(
+                          "origin-left py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                          isDimmed && "opacity-25",
+                          isFocused && "scale-[1.03]"
+                        )}
+                      >
+                        <div className="flex items-baseline justify-between gap-[8px]">
+                          <span className="truncate font-medium">{m.label}</span>
+                          <span className="tabular shrink-0 font-semibold text-emerald-600 dark:text-emerald-400">
+                            -{isFocused ? <RollingIDR value={Math.abs(m.delta)} fast /> : fmtIDR(Math.abs(m.delta))}
+                          </span>
+                        </div>
+                        {isFocused && (
+                          <p className="tabular text-[12px] text-muted-foreground">
+                            {fmtIDR(m.previous)} → {fmtIDR(m.current)}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -390,6 +471,7 @@ function MonthVerdictCard({ data }: { data: DashboardResponse }) {
   const cmp = buildMonthComparison(data)
   const prevName = cmp.previousMonth ? formatMonthName(cmp.previousMonth) : "Last Month"
   const currName = formatMonthName(data.activeMonth)
+  const { hovered: hoveredKey, onEnter, onLeave } = useDebouncedHover<string>(500)
 
   return (
     <Card>
@@ -410,7 +492,7 @@ function MonthVerdictCard({ data }: { data: DashboardResponse }) {
               <TableHead className="text-right">Status</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody onMouseLeave={onLeave}>
             {cmp.rows.map((r) => {
               const isRate = r.key === "savingRate"
               const sign = r.delta > 0 ? "+" : r.delta < 0 ? "-" : ""
@@ -419,9 +501,19 @@ function MonthVerdictCard({ data }: { data: DashboardResponse }) {
                 : r.percentChange !== null
                 ? `${sign}${Math.abs(r.percentChange)}%`
                 : `${sign}${fmtIDR(Math.abs(r.delta))}`
+              const isFocused = hoveredKey === r.key
+              const isDimmed = hoveredKey !== null && hoveredKey !== r.key
 
               return (
-                <TableRow key={r.key}>
+                <TableRow
+                  key={r.key}
+                  onMouseEnter={() => onEnter(r.key)}
+                  className={cn(
+                    "transition-all duration-500 ease-out",
+                    isDimmed && "opacity-25",
+                    isFocused && "bg-muted/35 font-semibold"
+                  )}
+                >
                   <TableCell className="font-medium">{r.label}</TableCell>
                   <TableCell className="tabular hidden text-right text-muted-foreground sm:table-cell">
                     {isRate ? `${r.previous}%` : fmtIDR(r.previous)}
@@ -475,6 +567,8 @@ export function ExecutiveSlide({
     sharePercent: Number(c.sharePercent || 0),
   }))
   const topCat = monthCats[0]
+  const { hovered: hoveredWalletId, onEnter: enterWallet, onLeave: leaveWallet } =
+    useDebouncedHover<string>(500)
 
   return (
     <PageReveal className="space-y-[21px]">
@@ -484,42 +578,44 @@ export function ExecutiveSlide({
         meta={`As of ${data.summary.asOfDate || "-"}`}
       />
 
-      <StaggerGroup className="group/spotlight grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
-        <StaggerItem>
-          <MetricCard
-            label="Net Worth"
-            value={<RollingIDR value={data.summary.netWorth} />}
-            note="All accounts combined"
-            detail={`Assets ${fmtIDR(balanceHealth.assets)} − Debt ${fmtIDR(balanceHealth.liabilities)}`}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Money In"
-            value={<RollingIDR value={mEval.income} />}
-            note={formatDeltaHint(cmp.byKey.income, prevShort)}
-            detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.income.previous)}`}
-            tone="positive"
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Money Out"
-            value={<RollingIDR value={mEval.spending} />}
-            note={formatDeltaHint(cmp.byKey.spending, prevShort)}
-            detail={`Avg ${fmtIDR(mEval.dailyAvg)}/day · Excl ${fmtIDR(mEval.excluded)}`}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Net Balance"
-            value={<RollingIDR value={mEval.net} />}
-            note={formatDeltaHint(cmp.byKey.net, prevShort)}
-            detail={`In ${fmtIDR(mEval.income)} − Out ${fmtIDR(mEval.spending)}`}
-            tone={mEval.net >= 0 ? "positive" : "negative"}
-          />
-        </StaggerItem>
-      </StaggerGroup>
+      <SpotlightGroup>
+        <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <StaggerItem>
+            <MetricCard
+              label="Net Worth"
+              value={<RollingIDR value={data.summary.netWorth} />}
+              note="All accounts combined"
+              detail={`Assets ${fmtIDR(balanceHealth.assets)} − Debt ${fmtIDR(balanceHealth.liabilities)}`}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Money In"
+              value={<RollingIDR value={mEval.income} />}
+              note={formatDeltaHint(cmp.byKey.income, prevShort)}
+              detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.income.previous)}`}
+              tone="positive"
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Money Out"
+              value={<RollingIDR value={mEval.spending} />}
+              note={formatDeltaHint(cmp.byKey.spending, prevShort)}
+              detail={`Avg ${fmtIDR(mEval.dailyAvg)}/day · Excl ${fmtIDR(mEval.excluded)}`}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Net Balance"
+              value={<RollingIDR value={mEval.net} />}
+              note={formatDeltaHint(cmp.byKey.net, prevShort)}
+              detail={`In ${fmtIDR(mEval.income)} − Out ${fmtIDR(mEval.spending)}`}
+              tone={mEval.net >= 0 ? "positive" : "negative"}
+            />
+          </StaggerItem>
+        </StaggerGroup>
+      </SpotlightGroup>
 
       <div className="grid gap-[21px] lg:grid-cols-2">
         <Card>
@@ -638,20 +734,43 @@ export function ExecutiveSlide({
                   <TableHead className="text-right">Balance</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {wallets.map((w) => (
-                  <TableRow key={w.id}>
-                    <TableCell className="font-medium">{w.name}</TableCell>
-                    <TableCell
+              <TableBody onMouseLeave={leaveWallet}>
+                {wallets.map((w) => {
+                  const isFocused = hoveredWalletId === w.id
+                  const isDimmed = hoveredWalletId !== null && hoveredWalletId !== w.id
+                  const assetShare =
+                    balanceHealth.assets > 0 && w.balance > 0
+                      ? ((w.balance / balanceHealth.assets) * 100).toFixed(1)
+                      : null
+                  return (
+                    <TableRow
+                      key={w.id}
+                      onMouseEnter={() => enterWallet(w.id)}
                       className={cn(
-                        "tabular text-right font-medium",
-                        w.balance < 0 && "text-red-600 dark:text-red-400"
+                        "transition-all duration-500 ease-out",
+                        isDimmed && "opacity-25",
+                        isFocused && "bg-muted/35"
                       )}
                     >
-                      {fmtIDR(w.balance)}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      <TableCell className="font-medium">
+                        {w.name}
+                        {isFocused && (
+                          <span className="ml-[8px] text-[12px] text-muted-foreground">
+                            {w.transactionCount}x{assetShare ? ` · ${assetShare}% of assets` : ""}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell
+                        className={cn(
+                          "tabular text-right font-medium",
+                          w.balance < 0 && "text-red-600 dark:text-red-400"
+                        )}
+                      >
+                        {isFocused ? <RollingIDR value={w.balance} fast /> : fmtIDR(w.balance)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           </CardContent>
@@ -689,48 +808,50 @@ export function MonthlySlide({
         meta={`${breakdown.transactionCount || 0} expense records`}
       />
 
-      <StaggerGroup className="group/spotlight grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
-        <StaggerItem>
-          <MetricCard
-            label="Total Spent"
-            value={<RollingIDR value={mEval.spending} />}
-            note={formatDeltaHint(cmp.byKey.spending, prevShort)}
-            detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.spending.previous)} · ${breakdown.transactionCount || 0}x`}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Money In"
-            value={<RollingIDR value={mEval.income} />}
-            note={formatDeltaHint(cmp.byKey.income, prevShort)}
-            detail={`Net after expenses: ${fmtIDR(mEval.net)}`}
-            tone="positive"
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Daily Average"
-            value={<RollingIDR value={mEval.dailyAvg} />}
-            note="Estimated spend per day"
-            detail={`Total ${fmtIDR(mEval.spending)} across ${breakdown.transactionCount || 0} purchases`}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Saving Rate"
-            value={`${cmp.byKey.savingRate.current}%`}
-            note={`Prev: ${cmp.byKey.savingRate.previous}% · ${cmp.byKey.savingRate.verdict}`}
-            detail={`Target benchmark: 20%+ of income saved`}
-            tone={
-              cmp.byKey.savingRate.current >= 20
-                ? "positive"
-                : cmp.byKey.savingRate.current < 0
-                ? "negative"
-                : undefined
-            }
-          />
-        </StaggerItem>
-      </StaggerGroup>
+      <SpotlightGroup>
+        <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <StaggerItem>
+            <MetricCard
+              label="Total Spent"
+              value={<RollingIDR value={mEval.spending} />}
+              note={formatDeltaHint(cmp.byKey.spending, prevShort)}
+              detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.spending.previous)} · ${breakdown.transactionCount || 0}x`}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Money In"
+              value={<RollingIDR value={mEval.income} />}
+              note={formatDeltaHint(cmp.byKey.income, prevShort)}
+              detail={`Net after expenses: ${fmtIDR(mEval.net)}`}
+              tone="positive"
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Daily Average"
+              value={<RollingIDR value={mEval.dailyAvg} />}
+              note="Estimated spend per day"
+              detail={`Total ${fmtIDR(mEval.spending)} across ${breakdown.transactionCount || 0} purchases`}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Saving Rate"
+              value={`${cmp.byKey.savingRate.current}%`}
+              note={`Prev: ${cmp.byKey.savingRate.previous}% · ${cmp.byKey.savingRate.verdict}`}
+              detail={`Target benchmark: 20%+ of income saved`}
+              tone={
+                cmp.byKey.savingRate.current >= 20
+                  ? "positive"
+                  : cmp.byKey.savingRate.current < 0
+                  ? "negative"
+                  : undefined
+              }
+            />
+          </StaggerItem>
+        </StaggerGroup>
+      </SpotlightGroup>
 
       <MonthVerdictCard data={data} />
 
@@ -828,42 +949,44 @@ export function AnnualSlide({
         meta={`${annual.totalTx} transactions total`}
       />
 
-      <StaggerGroup className="group/spotlight grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
-        <StaggerItem>
-          <MetricCard
-            label={`Income (${data.activeYear})`}
-            value={<RollingIDR value={annual.income} />}
-            note="Total income for the year"
-            detail={`Avg ${fmtIDR(Math.round(annual.income / Math.max(1, annual.months.length)))} / month`}
-            tone="positive"
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label={`Spending (${data.activeYear})`}
-            value={<RollingIDR value={annual.spending} />}
-            note="Total living expenses"
-            detail={`Avg ${fmtIDR(annual.avgMonthly)} / active month`}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label={`Net Balance (${data.activeYear})`}
-            value={<RollingIDR value={annual.net} />}
-            note={annual.net >= 0 ? "Annual surplus" : "Annual deficit"}
-            detail={`In ${fmtIDR(annual.income)} − Out ${fmtIDR(annual.spending)}`}
-            tone={annual.net >= 0 ? "positive" : "negative"}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <MetricCard
-            label="Excluded Funds"
-            value={<RollingIDR value={annual.excluded} />}
-            note="Kept out of spending totals"
-            detail="Capital & loans kept separate"
-          />
-        </StaggerItem>
-      </StaggerGroup>
+      <SpotlightGroup>
+        <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <StaggerItem>
+            <MetricCard
+              label={`Income (${data.activeYear})`}
+              value={<RollingIDR value={annual.income} />}
+              note="Total income for the year"
+              detail={`Avg ${fmtIDR(Math.round(annual.income / Math.max(1, annual.months.length)))} / month`}
+              tone="positive"
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label={`Spending (${data.activeYear})`}
+              value={<RollingIDR value={annual.spending} />}
+              note="Total living expenses"
+              detail={`Avg ${fmtIDR(annual.avgMonthly)} / active month`}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label={`Net Balance (${data.activeYear})`}
+              value={<RollingIDR value={annual.net} />}
+              note={annual.net >= 0 ? "Annual surplus" : "Annual deficit"}
+              detail={`In ${fmtIDR(annual.income)} − Out ${fmtIDR(annual.spending)}`}
+              tone={annual.net >= 0 ? "positive" : "negative"}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <MetricCard
+              label="Excluded Funds"
+              value={<RollingIDR value={annual.excluded} />}
+              note="Kept out of spending totals"
+              detail="Capital & loans kept separate"
+            />
+          </StaggerItem>
+        </StaggerGroup>
+      </SpotlightGroup>
 
       <Card>
         <CardHeader>

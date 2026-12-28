@@ -9,7 +9,6 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
   ChartContainer,
   ChartTooltip,
-  ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart"
 import {
@@ -235,6 +234,18 @@ export function LiveTvClient() {
     return period === "month" ? daily : daily.slice(-14)
   }, [dashboard?.selectedMonthSummary?.transactions, period])
 
+  const {
+    hovered: hoveredDayIdx,
+    onEnter: enterDayIdx,
+    onLeave: leaveDayIdx,
+  } = useDebouncedHover<number>(500)
+  const {
+    hovered: hoveredRowKey,
+    onEnter: enterRowKey,
+    onLeave: leaveRowKey,
+  } = useDebouncedHover<string>(500)
+  const hoveredDay = hoveredDayIdx !== null ? trendData[hoveredDayIdx] ?? null : null
+
   const clockStr = mounted
     ? now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : "--:--"
@@ -307,15 +318,17 @@ export function LiveTvClient() {
         )}
 
         {/* Giant Open-Canvas KPI Strip (No Card Boxes, Responsive Fibonacci Rolling Numbers) */}
-        <section className="relative my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
+        <section
+          className="relative my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4"
+          onMouseLeave={leaveKpi}
+        >
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-500 ease-out",
-              hoveredKpi && hoveredKpi !== "spent" && "pointer-events-none opacity-0",
-              hoveredKpi === "spent" && "z-20 scale-[1.1]"
+              "origin-left cursor-default space-y-[8px] transition-all duration-500 ease-out",
+              hoveredKpi && hoveredKpi !== "spent" && "scale-[0.98] opacity-20",
+              hoveredKpi === "spent" && "z-20 scale-[1.08]"
             )}
             onMouseEnter={() => enterKpi("spent")}
-            onMouseLeave={leaveKpi}
             onClick={() => (hoveredKpi === "spent" ? clearKpi() : enterKpi("spent"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -328,12 +341,11 @@ export function LiveTvClient() {
 
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-500 ease-out",
-              hoveredKpi && hoveredKpi !== "income" && "pointer-events-none opacity-0",
-              hoveredKpi === "income" && "z-20 scale-[1.1]"
+              "origin-left cursor-default space-y-[8px] transition-all duration-500 ease-out",
+              hoveredKpi && hoveredKpi !== "income" && "scale-[0.98] opacity-20",
+              hoveredKpi === "income" && "z-20 scale-[1.08]"
             )}
             onMouseEnter={() => enterKpi("income")}
-            onMouseLeave={leaveKpi}
             onClick={() => (hoveredKpi === "income" ? clearKpi() : enterKpi("income"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -346,12 +358,11 @@ export function LiveTvClient() {
 
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-500 ease-out",
-              hoveredKpi && hoveredKpi !== "net" && "pointer-events-none opacity-0",
-              hoveredKpi === "net" && "z-20 scale-[1.1]"
+              "origin-left cursor-default space-y-[8px] transition-all duration-500 ease-out",
+              hoveredKpi && hoveredKpi !== "net" && "scale-[0.98] opacity-20",
+              hoveredKpi === "net" && "z-20 scale-[1.08]"
             )}
             onMouseEnter={() => enterKpi("net")}
-            onMouseLeave={leaveKpi}
             onClick={() => (hoveredKpi === "net" ? clearKpi() : enterKpi("net"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -371,12 +382,11 @@ export function LiveTvClient() {
 
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-500 ease-out",
-              hoveredKpi && hoveredKpi !== "networth" && "pointer-events-none opacity-0",
-              hoveredKpi === "networth" && "z-20 scale-[1.1]"
+              "origin-left cursor-default space-y-[8px] transition-all duration-500 ease-out",
+              hoveredKpi && hoveredKpi !== "networth" && "scale-[0.98] opacity-20",
+              hoveredKpi === "networth" && "z-20 scale-[1.08]"
             )}
             onMouseEnter={() => enterKpi("networth")}
-            onMouseLeave={leaveKpi}
             onClick={() => (hoveredKpi === "networth" ? clearKpi() : enterKpi("networth"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
@@ -482,7 +492,7 @@ export function LiveTvClient() {
                   <TableHead className="text-right">Amount</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody onMouseLeave={leaveRowKey}>
                 {txs.length === 0 ? (
                   <TableRow>
                     <TableCell
@@ -495,8 +505,20 @@ export function LiveTvClient() {
                 ) : (
                   txs.slice(0, 12).map((tx) => {
                     const isIncome = tx.type === "income"
+                    const rowKey = `tx-${tx.id}`
+                    const isFocused = hoveredRowKey === rowKey
+                    const isDimmed =
+                      hoveredRowKey?.startsWith("tx-") && hoveredRowKey !== rowKey
                     return (
-                      <TableRow key={tx.id}>
+                      <TableRow
+                        key={tx.id}
+                        onMouseEnter={() => enterRowKey(rowKey)}
+                        className={cn(
+                          "transition-all duration-500 ease-out",
+                          isDimmed && "opacity-25",
+                          isFocused && "bg-muted/35"
+                        )}
+                      >
                         <TableCell className="font-medium">
                           {tx.description || "-"}
                         </TableCell>
@@ -537,9 +559,16 @@ export function LiveTvClient() {
           {/* Right: 1 Minimal Smooth Chart + Clean Account List */}
           <div className="space-y-[34px] lg:col-span-5">
             <div className="space-y-[13px]">
-              <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                Spending Pulse
-              </h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-[8px]">
+                <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                  {hoveredDay ? `Day ${hoveredDay.day} (${hoveredDay.date})` : "Spending Pulse"}
+                </h2>
+                {hoveredDay && (
+                  <span className="tabular text-[13px] leading-[21px] font-semibold text-foreground">
+                    <RollingIDR value={hoveredDay.dailySpend} fast />
+                  </span>
+                )}
+              </div>
               {trendData.length === 0 ? (
                 <p className="py-[55px] text-[13px] leading-[21px] text-muted-foreground">
                   No spending curve yet.
@@ -554,6 +583,18 @@ export function LiveTvClient() {
                       accessibilityLayer
                       data={trendData}
                       margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+                      onMouseMove={(state) => {
+                        const raw = state?.activeTooltipIndex
+                        const idx =
+                          typeof raw === "number"
+                            ? raw
+                            : typeof raw === "string"
+                            ? Number.parseInt(raw, 10)
+                            : -1
+                        if (Number.isFinite(idx) && idx >= 0) enterDayIdx(idx)
+                        else leaveDayIdx()
+                      }}
+                      onMouseLeave={leaveDayIdx}
                     >
                       <defs>
                         <linearGradient id={`rtPulse-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -577,16 +618,8 @@ export function LiveTvClient() {
                         tickFormatter={(v) => fmtCompact(Number(v))}
                       />
                       <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            labelFormatter={(_l, p) => `Day ${p?.[0]?.payload?.day || ""}`}
-                            formatter={(v) => (
-                              <span className="tabular font-semibold">
-                                {fmtIDR(Number(v))}
-                              </span>
-                            )}
-                          />
-                        }
+                        cursor={{ stroke: "var(--border)", strokeDasharray: "3 3" }}
+                        content={() => null}
                       />
                       <Area
                         type="natural"
@@ -608,23 +641,41 @@ export function LiveTvClient() {
               <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
                 Accounts
               </h2>
-              <div className="divide-y divide-border">
-                {wallets.map((w) => (
-                  <div
-                    key={w.id}
-                    className="flex items-center justify-between py-[8px] text-[13px] leading-[21px]"
-                  >
-                    <span className="font-medium">{w.name}</span>
-                    <span
+              <div className="divide-y divide-border" onMouseLeave={leaveRowKey}>
+                {wallets.map((w) => {
+                  const rowKey = `w-${w.id}`
+                  const isFocused = hoveredRowKey === rowKey
+                  const isDimmed =
+                    hoveredRowKey?.startsWith("w-") && hoveredRowKey !== rowKey
+                  return (
+                    <div
+                      key={w.id}
+                      onMouseEnter={() => enterRowKey(rowKey)}
                       className={cn(
-                        "font-medium",
-                        w.balance < 0 && "text-red-600 dark:text-red-400"
+                        "flex origin-left items-center justify-between py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                        isDimmed && "opacity-25",
+                        isFocused && "scale-[1.03] font-semibold"
                       )}
                     >
-                      <RollingIDR value={w.balance} />
-                    </span>
-                  </div>
-                ))}
+                      <span className="font-medium">
+                        {w.name}
+                        {isFocused && (
+                          <span className="ml-[8px] text-[12px] text-muted-foreground">
+                            {w.transactionCount}x
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-medium",
+                          w.balance < 0 && "text-red-600 dark:text-red-400"
+                        )}
+                      >
+                        <RollingIDR value={w.balance} />
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           </div>
