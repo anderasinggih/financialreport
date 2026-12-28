@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { AnimatePresence, motion } from "motion/react"
 import { useTheme } from "next-themes"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
@@ -19,7 +20,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { ChartReveal } from "@/components/MotionPrimitives"
+import { APPLE_EASE, APPLE_EXIT_EASE, ChartReveal } from "@/components/MotionPrimitives"
+import { useDebouncedHover } from "@/lib/useDebouncedHover"
 import { RollingIDR } from "@/components/RollingCurrency"
 import { TransactionTypeBadge } from "@/components/TransactionTypeBadge"
 import { buildDailySeries } from "@/components/ReportCharts"
@@ -220,7 +222,12 @@ export function LiveTvClient() {
   const incCount = txs.filter((t) => t.type === "income" && !t.excludedFromReports).length
   const avgExp = expCount > 0 ? Math.round(spent / expCount) : 0
   const saveRate = income > 0 ? Math.round((net / income) * 100) : null
-  const [hoveredKpi, setHoveredKpi] = useState<string | null>(null)
+  const {
+    hovered: hoveredKpi,
+    onEnter: enterKpi,
+    onLeave: leaveKpi,
+    clearNow: clearKpi,
+  } = useDebouncedHover<"spent" | "income" | "net" | "networth">(500)
 
   // Minimal spending trend curve for the ambient visual chart
   const trendData = useMemo(() => {
@@ -303,13 +310,13 @@ export function LiveTvClient() {
         <section className="relative my-[21px] grid gap-[21px] sm:my-[34px] sm:grid-cols-2 sm:gap-[34px] lg:grid-cols-4">
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              "origin-left space-y-[8px] transition-all duration-500 ease-out",
               hoveredKpi && hoveredKpi !== "spent" && "pointer-events-none opacity-0",
               hoveredKpi === "spent" && "z-20 scale-[1.1]"
             )}
-            onMouseEnter={() => setHoveredKpi("spent")}
-            onMouseLeave={() => setHoveredKpi(null)}
-            onClick={() => setHoveredKpi((k) => (k === "spent" ? null : "spent"))}
+            onMouseEnter={() => enterKpi("spent")}
+            onMouseLeave={leaveKpi}
+            onClick={() => (hoveredKpi === "spent" ? clearKpi() : enterKpi("spent"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Spending
@@ -321,13 +328,13 @@ export function LiveTvClient() {
 
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              "origin-left space-y-[8px] transition-all duration-500 ease-out",
               hoveredKpi && hoveredKpi !== "income" && "pointer-events-none opacity-0",
               hoveredKpi === "income" && "z-20 scale-[1.1]"
             )}
-            onMouseEnter={() => setHoveredKpi("income")}
-            onMouseLeave={() => setHoveredKpi(null)}
-            onClick={() => setHoveredKpi((k) => (k === "income" ? null : "income"))}
+            onMouseEnter={() => enterKpi("income")}
+            onMouseLeave={leaveKpi}
+            onClick={() => (hoveredKpi === "income" ? clearKpi() : enterKpi("income"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Income
@@ -339,13 +346,13 @@ export function LiveTvClient() {
 
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              "origin-left space-y-[8px] transition-all duration-500 ease-out",
               hoveredKpi && hoveredKpi !== "net" && "pointer-events-none opacity-0",
               hoveredKpi === "net" && "z-20 scale-[1.1]"
             )}
-            onMouseEnter={() => setHoveredKpi("net")}
-            onMouseLeave={() => setHoveredKpi(null)}
-            onClick={() => setHoveredKpi((k) => (k === "net" ? null : "net"))}
+            onMouseEnter={() => enterKpi("net")}
+            onMouseLeave={leaveKpi}
+            onClick={() => (hoveredKpi === "net" ? clearKpi() : enterKpi("net"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               {win.shortLabel} Net
@@ -364,13 +371,13 @@ export function LiveTvClient() {
 
           <div
             className={cn(
-              "origin-left space-y-[8px] transition-all duration-200 ease-out",
+              "origin-left space-y-[8px] transition-all duration-500 ease-out",
               hoveredKpi && hoveredKpi !== "networth" && "pointer-events-none opacity-0",
               hoveredKpi === "networth" && "z-20 scale-[1.1]"
             )}
-            onMouseEnter={() => setHoveredKpi("networth")}
-            onMouseLeave={() => setHoveredKpi(null)}
-            onClick={() => setHoveredKpi((k) => (k === "networth" ? null : "networth"))}
+            onMouseEnter={() => enterKpi("networth")}
+            onMouseLeave={leaveKpi}
+            onClick={() => (hoveredKpi === "networth" ? clearKpi() : enterKpi("networth"))}
           >
             <p className="text-[13px] leading-[21px] text-muted-foreground">
               Net Worth
@@ -381,36 +388,42 @@ export function LiveTvClient() {
           </div>
         </section>
 
-        {hoveredKpi && (
-          <div className="pointer-events-none flex flex-1 flex-col justify-center space-y-[13px] py-[21px]">
-            <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
-              {hoveredKpi === "spent"
-                ? `${win.shortLabel} Spending Breakdown`
-                : hoveredKpi === "income"
-                ? `${win.shortLabel} Income Breakdown`
-                : hoveredKpi === "net"
-                ? `${win.shortLabel} Net Cashflow`
-                : "Net Worth Breakdown"}
-            </p>
-            <p className="tabular text-[21px] leading-[34px] font-bold tracking-tight sm:text-[34px] sm:leading-[44px] lg:text-[55px] lg:leading-[64px]">
-              {hoveredKpi === "spent"
-                ? `${expCount} expenses · Avg ${fmtIDR(avgExp)} per transaction`
-                : hoveredKpi === "income"
-                ? `${incCount} deposits recorded${excluded > 0 ? ` · ${fmtIDR(excluded)} excluded separately` : ""}`
-                : hoveredKpi === "net"
-                ? `In ${fmtIDR(income)} − Out ${fmtIDR(spent)} · ${saveRate != null ? `${saveRate}% saved` : "Net result"}`
-                : `Assets ${fmtIDR(totalAssets)}${totalLiabilities > 0 ? ` − Debt ${fmtIDR(totalLiabilities)}` : ""} across ${wallets.length} accounts`}
-            </p>
-          </div>
-        )}
-
-        {/* Open 2-Column Content (Zero Heavy Containers) */}
-        <section
-          className={cn(
-            "grid flex-1 gap-[34px] transition-opacity duration-200 lg:grid-cols-12",
-            hoveredKpi && "pointer-events-none hidden"
-          )}
-        >
+        <AnimatePresence mode="wait">
+          {hoveredKpi ? (
+            <motion.div
+              key={`spot-${hoveredKpi}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.42, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, y: -8, transition: { duration: 0.28, ease: APPLE_EXIT_EASE } }}
+              className="pointer-events-none flex flex-1 flex-col justify-center space-y-[13px] py-[21px]"
+            >
+              <p className="text-[13px] leading-[21px] tracking-widest text-muted-foreground uppercase">
+                {hoveredKpi === "spent"
+                  ? `${win.shortLabel} Spending Breakdown`
+                  : hoveredKpi === "income"
+                  ? `${win.shortLabel} Income Breakdown`
+                  : hoveredKpi === "net"
+                  ? `${win.shortLabel} Net Cashflow`
+                  : "Net Worth Breakdown"}
+              </p>
+              <p className="tabular text-[21px] leading-[34px] font-bold tracking-tight sm:text-[34px] sm:leading-[44px] lg:text-[55px] lg:leading-[64px]">
+                {hoveredKpi === "spent"
+                  ? `${expCount} expenses · Avg ${fmtIDR(avgExp)} per transaction`
+                  : hoveredKpi === "income"
+                  ? `${incCount} deposits recorded${excluded > 0 ? ` · ${fmtIDR(excluded)} excluded separately` : ""}`
+                  : hoveredKpi === "net"
+                  ? `In ${fmtIDR(income)} − Out ${fmtIDR(spent)} · ${saveRate != null ? `${saveRate}% saved` : "Net result"}`
+                  : `Assets ${fmtIDR(totalAssets)}${totalLiabilities > 0 ? ` − Debt ${fmtIDR(totalLiabilities)}` : ""} across ${wallets.length} accounts`}
+              </p>
+            </motion.div>
+          ) : (
+            <motion.section
+              key="live-grid"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.45, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+              className="grid flex-1 gap-[34px] lg:grid-cols-12"
+            >
           {/* Left: Clean Borderless Activity Feed */}
           <div className="space-y-[13px] lg:col-span-7">
             <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
@@ -615,7 +628,9 @@ export function LiveTvClient() {
               </div>
             </div>
           </div>
-        </section>
+          </motion.section>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   )

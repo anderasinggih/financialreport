@@ -43,6 +43,7 @@ import { ChartHealthNote } from "@/components/ReportSlides"
 import type { DashboardResponse } from "@/lib/api"
 import { fmtIDR, formatMonthName } from "@/lib/format"
 import { cn } from "cn"
+import { useDebouncedHover } from "@/lib/useDebouncedHover"
 
 type TransitionKind = "slide" | "zoom"
 
@@ -133,29 +134,40 @@ function KeynoteStat({
   onSpotlight?: (hovered: boolean) => void
   tone?: "positive" | "negative"
 }) {
-  const [hovered, setHovered] = useState(false)
-  const caption = hovered && detail ? detail : sub
+  const {
+    hovered: hovered,
+    onEnter: enterStat,
+    onLeave: leaveStat,
+    clearNow: clearStat,
+  } = useDebouncedHover<boolean>(500)
+  const isHovered = Boolean(hovered)
+  const caption = isHovered && detail ? detail : sub
 
   return (
     <div
       className={cn(
-        "origin-left space-y-[5px] transition-all duration-200 ease-out group-hover/spotlight:opacity-25 hover:!scale-[1.08] hover:!opacity-100",
+        "origin-left space-y-[5px] transition-all duration-500 ease-out group-hover/spotlight:opacity-25 hover:!opacity-100",
+        isHovered && "scale-[1.08] !opacity-100",
         active && "scale-[1.04]",
         dimmed && "pointer-events-none opacity-0"
       )}
       onMouseEnter={() => {
-        if (detail) setHovered(true)
+        if (detail) enterStat(true)
         onSpotlight?.(true)
       }}
       onMouseLeave={() => {
-        setHovered(false)
+        leaveStat()
         onSpotlight?.(false)
       }}
       onClick={() => {
         if (!detail) return
-        const next = !hovered
-        setHovered(next)
-        onSpotlight?.(next)
+        if (isHovered) {
+          clearStat()
+          onSpotlight?.(false)
+        } else {
+          enterStat(true)
+          onSpotlight?.(true)
+        }
       }}
     >
       <p className="text-[13px] leading-[21px] text-muted-foreground">{label}</p>
@@ -171,8 +183,8 @@ function KeynoteStat({
       {caption && (
         <p
           className={cn(
-            "text-[13px] leading-[21px] transition-colors duration-150",
-            hovered && detail ? "font-medium text-foreground" : "text-muted-foreground"
+            "text-[13px] leading-[21px] transition-colors duration-500 ease-out",
+            isHovered && detail ? "font-medium text-foreground" : "text-muted-foreground"
           )}
         >
           {caption}
@@ -311,8 +323,25 @@ export function KeynoteDeck({
   const [annualChartTab, setAnnualChartTab] = useState<"growth" | "combo" | "scatter">(
     "growth"
   )
-  const [heroHover, setHeroHover] = useState<"netWorth" | "annualNet" | null>(null)
-  const [spotKpi, setSpotKpi] = useState<string | null>(null)
+  const {
+    hovered: heroHover,
+    onEnter: enterHero,
+    onLeave: leaveHero,
+    clearNow: clearHero,
+  } = useDebouncedHover<"netWorth" | "annualNet">(500)
+  const {
+    hovered: spotKpi,
+    onEnter: enterSpotKpi,
+    onLeave: leaveSpotKpi,
+    clearNow: clearSpotKpi,
+  } = useDebouncedHover<string>(500)
+  const setSpotKpi = useCallback(
+    (val: string | null) => {
+      if (val === null) leaveSpotKpi()
+      else enterSpotKpi(val)
+    },
+    [enterSpotKpi, leaveSpotKpi]
+  )
   const [hoveredMonthSlice, setHoveredMonthSlice] = useState<
     (DonutCategoryItem & { fill: string }) | null
   >(null)
@@ -325,8 +354,8 @@ export function KeynoteDeck({
   const [hoveredScatter, setHoveredScatter] = useState<ScatterExpensePoint | null>(null)
 
   const goTo = useCallback((nextIdx: number) => {
-    setHeroHover(null)
-    setSpotKpi(null)
+    clearHero()
+    clearSpotKpi()
     setHoveredMonthSlice(null)
     setHoveredYearSlice(null)
     setHoveredCashflow(null)
@@ -339,7 +368,7 @@ export function KeynoteDeck({
       setDirection(clamped > curr ? 1 : -1)
       return clamped
     })
-  }, [])
+  }, [clearHero, clearSpotKpi])
 
   const goNext = useCallback(() => goTo(index + 1), [goTo, index])
   const goPrev = useCallback(() => goTo(index - 1), [goTo, index])
@@ -540,7 +569,7 @@ export function KeynoteDeck({
               <>
                 <div
                   className={cn(
-                    "flex flex-wrap items-end justify-between gap-[21px] transition-opacity duration-200",
+                    "flex flex-wrap items-end justify-between gap-[21px] transition-opacity duration-500 ease-out",
                     hoveredMonthSlice && "pointer-events-none opacity-0"
                   )}
                 >
@@ -587,7 +616,7 @@ export function KeynoteDeck({
                   <div className="flex h-full min-h-0 min-w-0 flex-col justify-center lg:col-span-5">
                     <p
                       className={cn(
-                        "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-200",
+                        "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-500 ease-out",
                         hoveredMonthSlice && "opacity-0"
                       )}
                     >
@@ -605,29 +634,42 @@ export function KeynoteDeck({
                   </div>
 
                   <div className="flex min-w-0 flex-col justify-center lg:col-span-7">
-                    {hoveredMonthSlice ? (
-                      <div className="w-full space-y-[13px]">
-                        <div className="flex items-center gap-[13px]">
-                          <span
-                            className="size-[13px] shrink-0 rounded-full"
-                            style={{ backgroundColor: hoveredMonthSlice.fill }}
-                          />
-                          <span className="text-[21px] leading-[29px] font-medium text-muted-foreground sm:text-[34px] sm:leading-[34px]">
-                            {hoveredMonthSlice.label}
-                          </span>
-                        </div>
-                        <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
-                          <RollingIDR value={hoveredMonthSlice.amount} fast />
-                        </p>
-                        <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground sm:text-[34px] sm:leading-[42px]">
-                          {hoveredMonthSlice.sharePercent}%{" "}
-                          <span className="text-[13px] font-normal sm:text-[21px]">
-                            of {formatMonthName(data.activeMonth)} spending
-                          </span>
-                        </p>
-                      </div>
-                    ) : (
-                      <StaggerGroup className="group/spotlight grid gap-[34px] sm:grid-cols-2">
+                    <AnimatePresence mode="wait">
+                      {hoveredMonthSlice ? (
+                        <motion.div
+                          key="month-donut-spot"
+                          initial={{ opacity: 0, x: 18 }}
+                          animate={{ opacity: 1, x: 0, transition: { duration: 0.42, ease: APPLE_EASE } }}
+                          exit={{ opacity: 0, x: -12, transition: { duration: 0.35, ease: APPLE_EXIT_EASE } }}
+                          className="w-full space-y-[13px]"
+                        >
+                          <div className="flex items-center gap-[13px]">
+                            <span
+                              className="size-[13px] shrink-0 rounded-full"
+                              style={{ backgroundColor: hoveredMonthSlice.fill }}
+                            />
+                            <span className="text-[21px] leading-[29px] font-medium text-muted-foreground sm:text-[34px] sm:leading-[34px]">
+                              {hoveredMonthSlice.label}
+                            </span>
+                          </div>
+                          <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                            <RollingIDR value={hoveredMonthSlice.amount} fast />
+                          </p>
+                          <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground sm:text-[34px] sm:leading-[42px]">
+                            {hoveredMonthSlice.sharePercent}%{" "}
+                            <span className="text-[13px] font-normal sm:text-[21px]">
+                              of {formatMonthName(data.activeMonth)} spending
+                            </span>
+                          </p>
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="month-wrapped-stats"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1, transition: { duration: 0.45, ease: APPLE_EASE } }}
+                          exit={{ opacity: 0, transition: { duration: 0.25, ease: APPLE_EXIT_EASE } }}
+                        >
+                          <StaggerGroup className="group/spotlight grid gap-[34px] sm:grid-cols-2">
                         <StaggerItem>
                           <KeynoteStat
                             label="#1 Repeat Purchase"
@@ -676,13 +718,15 @@ export function KeynoteDeck({
                           />
                         </StaggerItem>
                       </StaggerGroup>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </div>
 
                 <div
                   className={cn(
-                    "grid gap-[21px] border-t border-border/60 pt-[21px] transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-4",
+                    "grid gap-[21px] border-t border-border/60 pt-[21px] transition-opacity duration-500 ease-out sm:grid-cols-2 lg:grid-cols-4",
                     hoveredMonthSlice && "pointer-events-none opacity-0"
                   )}
                 >
@@ -780,7 +824,7 @@ export function KeynoteDeck({
               <>
                 <div
                   className={cn(
-                    "flex flex-wrap items-end justify-between gap-[21px] transition-opacity duration-200",
+                    "flex flex-wrap items-end justify-between gap-[21px] transition-opacity duration-500 ease-out",
                     hoveredYearSlice && "pointer-events-none opacity-0"
                   )}
                 >
@@ -826,7 +870,7 @@ export function KeynoteDeck({
                   <div className="flex h-full min-h-0 min-w-0 flex-col justify-center lg:col-span-5">
                     <p
                       className={cn(
-                        "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-200",
+                        "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-500 ease-out",
                         hoveredYearSlice && "opacity-0"
                       )}
                     >
@@ -844,29 +888,42 @@ export function KeynoteDeck({
                   </div>
 
                   <div className="flex min-w-0 flex-col justify-center lg:col-span-7">
-                    {hoveredYearSlice ? (
-                      <div className="w-full space-y-[13px]">
-                        <div className="flex items-center gap-[13px]">
-                          <span
-                            className="size-[13px] shrink-0 rounded-full"
-                            style={{ backgroundColor: hoveredYearSlice.fill }}
-                          />
-                          <span className="text-[21px] leading-[29px] font-medium text-muted-foreground sm:text-[34px] sm:leading-[34px]">
-                            {hoveredYearSlice.label}
-                          </span>
-                        </div>
-                        <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
-                          <RollingIDR value={hoveredYearSlice.amount} fast />
-                        </p>
-                        <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground sm:text-[34px] sm:leading-[42px]">
-                          {hoveredYearSlice.sharePercent}%{" "}
-                          <span className="text-[13px] font-normal sm:text-[21px]">
-                            of {data.activeYear} spending
-                          </span>
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="space-y-[21px]">
+                    <AnimatePresence mode="wait">
+                      {hoveredYearSlice ? (
+                        <motion.div
+                          key="year-donut-spot"
+                          initial={{ opacity: 0, x: 18 }}
+                          animate={{ opacity: 1, x: 0, transition: { duration: 0.42, ease: APPLE_EASE } }}
+                          exit={{ opacity: 0, x: -12, transition: { duration: 0.35, ease: APPLE_EXIT_EASE } }}
+                          className="w-full space-y-[13px]"
+                        >
+                          <div className="flex items-center gap-[13px]">
+                            <span
+                              className="size-[13px] shrink-0 rounded-full"
+                              style={{ backgroundColor: hoveredYearSlice.fill }}
+                            />
+                            <span className="text-[21px] leading-[29px] font-medium text-muted-foreground sm:text-[34px] sm:leading-[34px]">
+                              {hoveredYearSlice.label}
+                            </span>
+                          </div>
+                          <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[89px] lg:leading-[89px]">
+                            <RollingIDR value={hoveredYearSlice.amount} fast />
+                          </p>
+                          <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground sm:text-[34px] sm:leading-[42px]">
+                            {hoveredYearSlice.sharePercent}%{" "}
+                            <span className="text-[13px] font-normal sm:text-[21px]">
+                              of {data.activeYear} spending
+                            </span>
+                          </p>
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="year-wrapped-stats"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1, transition: { duration: 0.45, ease: APPLE_EASE } }}
+                          exit={{ opacity: 0, transition: { duration: 0.25, ease: APPLE_EXIT_EASE } }}
+                          className="space-y-[21px]"
+                        >
                         <StaggerGroup className="group/spotlight grid gap-[21px] sm:grid-cols-2">
                           <StaggerItem>
                             <KeynoteStat
@@ -922,14 +979,15 @@ export function KeynoteDeck({
                             ))}
                           </div>
                         </div>
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </div>
 
                 <div
                   className={cn(
-                    "grid gap-[21px] border-t border-border/60 pt-[21px] transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-4",
+                    "grid gap-[21px] border-t border-border/60 pt-[21px] transition-opacity duration-500 ease-out sm:grid-cols-2 lg:grid-cols-4",
                     hoveredYearSlice && "pointer-events-none opacity-0"
                   )}
                 >
@@ -999,13 +1057,13 @@ export function KeynoteDeck({
               <>
                 <div
                   className={cn(
-                    "origin-left space-y-[13px] transition-all duration-200",
+                    "origin-left space-y-[13px] transition-all duration-500 ease-out",
                     spotKpi && "pointer-events-none opacity-0",
                     heroHover === "netWorth" && "scale-[1.04]"
                   )}
-                  onMouseEnter={() => setHeroHover("netWorth")}
-                  onMouseLeave={() => setHeroHover(null)}
-                  onClick={() => setHeroHover((v) => (v === "netWorth" ? null : "netWorth"))}
+                  onMouseEnter={() => enterHero("netWorth")}
+                  onMouseLeave={leaveHero}
+                  onClick={() => (heroHover === "netWorth" ? clearHero() : enterHero("netWorth"))}
                 >
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Anderasinggih Financial Report · {formatMonthName(data.activeMonth)}
@@ -1421,13 +1479,13 @@ export function KeynoteDeck({
               <>
                 <div
                   className={cn(
-                    "origin-left space-y-[13px] transition-all duration-200",
+                    "origin-left space-y-[13px] transition-all duration-500 ease-out",
                     spotKpi && "pointer-events-none opacity-0",
                     heroHover === "annualNet" && "scale-[1.04]"
                   )}
-                  onMouseEnter={() => setHeroHover("annualNet")}
-                  onMouseLeave={() => setHeroHover(null)}
-                  onClick={() => setHeroHover((v) => (v === "annualNet" ? null : "annualNet"))}
+                  onMouseEnter={() => enterHero("annualNet")}
+                  onMouseLeave={leaveHero}
+                  onClick={() => (heroHover === "annualNet" ? clearHero() : enterHero("annualNet"))}
                 >
                   <p className="text-[13px] leading-[21px] text-muted-foreground">
                     Annual Evaluation · {data.activeYear} Full Year

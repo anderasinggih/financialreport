@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId } from "react"
+import { useDebouncedHover } from "@/lib/useDebouncedHover"
 import {
   Area,
   Bar,
@@ -106,43 +107,6 @@ function LegendDot({ color, label }: { color: string; label: string }) {
   )
 }
 
-function useSmoothHover<T>() {
-  const [hovered, setHovered] = useState<T | null>(null)
-  const timerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  const enter = (val: T) => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    setHovered(val)
-  }
-
-  const leave = () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null
-      setHovered(null)
-    }, 75)
-  }
-
-  const clearNow = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    setHovered(null)
-  }
-
-  return { hovered, enter, leave, clearNow }
-}
-
 export interface GrowthSeriesPoint {
   month: string
   shortMonth: string
@@ -193,7 +157,13 @@ export function CashflowGrowthLineChart({
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildGrowthSeries(months)
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterIdx,
+    onLeave: leaveIdx,
+  } = useDebouncedHover<number>(500, (idx) => {
+    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+  })
   const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
@@ -203,8 +173,8 @@ export function CashflowGrowthLineChart({
   const peakSpend = [...series].sort((a, b) => b.spending - a.spending)[0]
 
   function handleHover(idx: number | null) {
-    setHoveredIdx(idx)
-    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+    if (idx === null) leaveIdx()
+    else enterIdx(idx)
   }
 
   return (
@@ -379,7 +349,13 @@ export function SpendVsCountComboChart({
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildGrowthSeries(months)
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterIdx,
+    onLeave: leaveIdx,
+  } = useDebouncedHover<number>(500, (idx) => {
+    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+  })
   const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
@@ -387,8 +363,8 @@ export function SpendVsCountComboChart({
   const peakCount = [...series].sort((a, b) => b.txCount - a.txCount)[0]
 
   function handleHover(idx: number | null) {
-    setHoveredIdx(idx)
-    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+    if (idx === null) leaveIdx()
+    else enterIdx(idx)
   }
 
   return (
@@ -576,15 +552,21 @@ export function DailyCumulativeComboChart({
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildDailySeries(transactions)
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterIdx,
+    onLeave: leaveIdx,
+  } = useDebouncedHover<number>(500, (idx) => {
+    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+  })
   const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
   const peakDay = [...series].sort((a, b) => b.dailySpend - a.dailySpend)[0]
 
   function handleHover(idx: number | null) {
-    setHoveredIdx(idx)
-    onHoverChange?.(idx !== null ? series[idx] ?? null : null)
+    if (idx === null) leaveIdx()
+    else enterIdx(idx)
   }
 
   if (series.length === 0) {
@@ -750,7 +732,6 @@ export function MonthlyExpenseScatterChart({
   hideFocusBar?: boolean
   onHoverChange?: (point: ScatterExpensePoint | null) => void
 }) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
   const box = chartBoxProps(height)
   const isFill = height === "fill"
   const points: ScatterExpensePoint[] = transactions
@@ -762,6 +743,14 @@ export function MonthlyExpenseScatterChart({
       description: t.description || t.categoryLabel || t.category,
       categoryLabel: t.categoryLabel || t.category,
     }))
+
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterIdx,
+    onLeave: leaveIdx,
+  } = useDebouncedHover<number>(500, (idx) => {
+    onHoverChange?.(idx !== null ? points[idx] ?? null : null)
+  })
 
   if (points.length === 0) {
     return (
@@ -779,8 +768,8 @@ export function MonthlyExpenseScatterChart({
   const active = hoveredIdx !== null ? points[hoveredIdx] : null
 
   function handleHover(idx: number | null) {
-    setHoveredIdx(idx)
-    onHoverChange?.(idx !== null ? points[idx] ?? null : null)
+    if (idx === null) leaveIdx()
+    else enterIdx(idx)
   }
 
   return (
@@ -892,7 +881,13 @@ export function AnnualMonthScatterChart({
   onHoverChange?: (point: GrowthSeriesPoint | null) => void
 }) {
   const points = buildGrowthSeries(months)
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterIdx,
+    onLeave: leaveIdx,
+  } = useDebouncedHover<number>(500, (idx) => {
+    onHoverChange?.(idx !== null ? points[idx] ?? null : null)
+  })
   const active = hoveredIdx !== null ? points[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
@@ -904,8 +899,8 @@ export function AnnualMonthScatterChart({
   const peak = points[peakIdx]
 
   function handleHover(idx: number | null) {
-    setHoveredIdx(idx)
-    onHoverChange?.(idx !== null ? points[idx] ?? null : null)
+    if (idx === null) leaveIdx()
+    else enterIdx(idx)
   }
 
   return (
@@ -1014,7 +1009,11 @@ export function CategoryBarChart({
   onSelect?: (categoryKey: string) => void
   fill?: boolean
 }) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterBar,
+    onLeave: leaveBar,
+  } = useDebouncedHover<number>(500)
 
   if (items.length === 0) {
     return (
@@ -1066,7 +1065,7 @@ export function CategoryBarChart({
                 ? { left: 5, right: 89, top: 8, bottom: 8 }
                 : { left: 5, right: 8, top: 5, bottom: 5 }
             }
-            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseLeave={leaveBar}
           >
             <CartesianGrid horizontal={false} />
             <YAxis
@@ -1087,15 +1086,18 @@ export function CategoryBarChart({
               barSize={barThickness}
               background={fill ? { fill: "var(--muted)", radius: 8 } : undefined}
               isAnimationActive={false}
-              onMouseEnter={(_d, idx) => setHoveredIdx(idx)}
-              onMouseLeave={() => setHoveredIdx(null)}
+              onMouseEnter={(_d, idx) => enterBar(idx)}
+              onMouseLeave={leaveBar}
             >
               {enriched.map((item, idx) => (
                 <Cell
                   key={item.category}
                   fill="var(--color-amount)"
                   fillOpacity={hoveredIdx === null || hoveredIdx === idx ? 1 : 0.2}
-                  className={onSelect ? "cursor-pointer" : undefined}
+                  className={cn(
+                    "transition-opacity duration-500 ease-out",
+                    onSelect && "cursor-pointer"
+                  )}
                   onClick={onSelect ? () => onSelect(item.category) : undefined}
                 />
               ))}
@@ -1150,10 +1152,15 @@ export function CategoryDonutChart({
   onHoverSlice?: (slice: (DonutCategoryItem & { fill: string }) | null) => void
   onSelect?: (category: string) => void
 }) {
-  const { hovered: hoverSource, enter, leave, clearNow } = useSmoothHover<{
+  const {
+    hovered: hoverSource,
+    onEnter: enter,
+    onLeave: leave,
+    clearNow,
+  } = useDebouncedHover<{
     idx: number
     from: "pie" | "list"
-  }>()
+  }>(500)
   const nonZero = items.filter((it) => Number(it.amount) > 0)
 
   const total = nonZero.reduce((acc, it) => acc + Number(it.amount || 0), 0)
@@ -1233,7 +1240,7 @@ export function CategoryDonutChart({
                     fill={entry.fill}
                     fillOpacity={activeIdx === null || activeIdx === idx ? 1 : 0.2}
                     className={cn(
-                      "transition-opacity duration-150",
+                      "transition-opacity duration-500 ease-out",
                       onSelect && entry.category !== "__other__" && "cursor-pointer"
                     )}
                     onClick={
@@ -1289,7 +1296,7 @@ export function CategoryDonutChart({
       {!hideSidePanel && (
         <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
           {hoverSource?.from === "pie" && activeSlice ? (
-            <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-transform duration-200">
+            <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-all duration-500 ease-out">
               <div className="flex items-center gap-[8px]">
                 <span
                   className="size-[10px] shrink-0 rounded-full"
@@ -1333,7 +1340,7 @@ export function CategoryDonutChart({
                         : undefined
                     }
                     className={cn(
-                      "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-150 disabled:cursor-default",
+                      "flex w-full origin-left items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-all duration-500 ease-out disabled:cursor-default",
                       isDimmed && "opacity-20",
                       isFocused && "scale-[1.03] font-semibold text-foreground"
                     )}
@@ -1374,10 +1381,15 @@ const MIX_COLORS: Record<string, string> = {
 }
 
 export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) {
-  const { hovered: hoverSource, enter, leave, clearNow } = useSmoothHover<{
+  const {
+    hovered: hoverSource,
+    onEnter: enter,
+    onLeave: leave,
+    clearNow,
+  } = useDebouncedHover<{
     idx: number
     from: "pie" | "list"
-  }>()
+  }>(500)
   const total = buckets.reduce((acc, b) => acc + Number(b.amount || 0), 0)
   const data = buckets
     .filter((b) => b.amount > 0)
@@ -1421,7 +1433,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                     key={entry.id}
                     fill={entry.fill}
                     fillOpacity={activeIdx === null || activeIdx === idx ? 1 : 0.2}
-                    className="transition-opacity duration-150"
+                    className="transition-opacity duration-500 ease-out"
                   />
                 ))}
                 <Label
@@ -1462,7 +1474,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
 
       <div className="flex min-h-[155px] flex-col justify-center sm:col-span-7">
         {hoverSource?.from === "pie" && activeSlice ? (
-          <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-transform duration-200">
+          <div className="w-full origin-left scale-[1.03] space-y-[8px] transition-all duration-500 ease-out">
             <div className="flex items-center gap-[8px]">
               <span
                 className="size-[10px] shrink-0 rounded-full"
@@ -1488,7 +1500,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                   key={b.id}
                   onMouseEnter={() => enter({ idx, from: "list" })}
                   className={cn(
-                    "transition-opacity duration-150",
+                    "transition-opacity duration-500 ease-out",
                     activeIdx !== null && activeIdx !== idx && "opacity-20"
                   )}
                   style={{ width: `${b.sharePercent}%`, backgroundColor: b.fill }}
@@ -1505,7 +1517,7 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
                     key={b.id}
                     onMouseEnter={() => enter({ idx, from: "list" })}
                     className={cn(
-                      "flex origin-left items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-150",
+                      "flex origin-left items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
                       isDimmed && "opacity-20",
                       isFocused && "scale-[1.03] font-semibold text-foreground"
                     )}
@@ -1556,7 +1568,11 @@ export function BalanceSheetChart({
   netWorth: number
   height?: ChartHeight
 }) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const {
+    hovered: hoveredIdx,
+    onEnter: enterBar,
+    onLeave: leaveBar,
+  } = useDebouncedHover<number>(500)
   const rows = [...wallets]
     .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
     .map((w) => ({
@@ -1646,7 +1662,7 @@ export function BalanceSheetChart({
               data={rows}
               layout="vertical"
               margin={{ left: 5, right: 13, top: 5, bottom: 5 }}
-              onMouseLeave={() => setHoveredIdx(null)}
+              onMouseLeave={leaveBar}
             >
               <CartesianGrid horizontal={false} />
               <YAxis
@@ -1672,14 +1688,15 @@ export function BalanceSheetChart({
                 radius={5}
                 barSize={21}
                 isAnimationActive={false}
-                onMouseEnter={(_d, idx) => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
+                onMouseEnter={(_d, idx) => enterBar(idx)}
+                onMouseLeave={leaveBar}
               >
                 {rows.map((entry, idx) => (
                   <Cell
                     key={entry.id}
                     fill={entry.balance >= 0 ? "var(--chart-2)" : "var(--destructive)"}
                     fillOpacity={hoveredIdx === null || hoveredIdx === idx ? 1 : 0.22}
+                    className="transition-opacity duration-500 ease-out"
                   />
                 ))}
               </Bar>

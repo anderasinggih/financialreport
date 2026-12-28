@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
+import { useDebouncedHover } from "@/lib/useDebouncedHover"
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -99,19 +100,25 @@ export function MetricCard({
   detail?: ReactNode
   tone?: "positive" | "negative"
 }) {
-  const [hovered, setHovered] = useState(false)
-  const showingDetail = Boolean(hovered && detail)
+  const { hovered, onEnter, onLeave, clearNow } = useDebouncedHover<boolean>(500)
+  const isHovered = Boolean(hovered)
+  const showingDetail = Boolean(isHovered && detail)
 
   return (
     <Card
       size="sm"
       className={cn(
-        "transition-all duration-200 ease-out group-hover/spotlight:opacity-25 hover:!scale-[1.03] hover:!opacity-100",
+        "transition-all duration-500 ease-out group-hover/spotlight:opacity-25 hover:!opacity-100",
+        isHovered && "!scale-[1.03] !opacity-100",
         detail && "cursor-default"
       )}
-      onMouseEnter={() => detail && setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onClick={() => detail && setHovered((v) => !v)}
+      onMouseEnter={() => detail && onEnter(true)}
+      onMouseLeave={onLeave}
+      onClick={() => {
+        if (!detail) return
+        if (isHovered) clearNow()
+        else onEnter(true)
+      }}
     >
       <CardHeader className="pb-[5px]">
         <CardDescription>{label}</CardDescription>
@@ -127,7 +134,7 @@ export function MetricCard({
       </CardHeader>
       <CardContent
         className={cn(
-          "pt-0 text-[13px] leading-[21px] transition-colors duration-150",
+          "pt-0 text-[13px] leading-[21px] transition-colors duration-500 ease-out",
           showingDetail ? "font-medium text-foreground" : "text-muted-foreground"
         )}
       >
