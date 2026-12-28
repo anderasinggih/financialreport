@@ -561,7 +561,14 @@ export function KeynoteDeck({
       </div>
 
       {/* Full-Viewport Open Canvas Stage (Zero Card Containers, Zero Dead Space) */}
-      <div className="flex flex-1 flex-col overflow-y-auto px-[21px] pt-[21px] pb-[89px] sm:px-[34px] sm:pt-[34px] lg:px-[55px]">
+      <div
+        className={cn(
+          "flex flex-1 flex-col",
+          currentMeta.id === "goals"
+            ? "relative overflow-hidden p-0"
+            : "overflow-y-auto px-[21px] pt-[21px] pb-[89px] sm:px-[34px] sm:pt-[34px] lg:px-[55px]"
+        )}
+      >
         <AnimatePresence
           mode="wait"
           custom={{ dir: direction, kind: currentMeta.kind }}

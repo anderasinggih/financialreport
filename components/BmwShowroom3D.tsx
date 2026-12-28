@@ -8,18 +8,19 @@ import { cn } from "cn"
 export function BmwShowroom3D({
   isDark = false,
   modelUrl = "/models/2018_bmw_m5_f90.glb",
+  spinning = true,
   className,
 }: {
   isDark?: boolean
   modelUrl?: string
+  spinning?: boolean
   className?: string
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [progress, setProgress] = useState(0)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [spinning, setSpinning] = useState(true)
-  const spinningRef = useRef(true)
+  const spinningRef = useRef(spinning)
   const resumeTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -48,13 +49,13 @@ export function BmwShowroom3D({
         if (disposed || !container) return
 
         const width = Math.max(container.clientWidth, 320)
-        const height = Math.max(container.clientHeight, 260)
+        const height = Math.max(container.clientHeight, 320)
 
         const scene = new THREE.Scene()
 
-        const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100)
-        const startPos = new THREE.Vector3(6.8, 2.55, 7.2)
-        const heroPos = new THREE.Vector3(3.95, 1.32, 4.55)
+        const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100)
+        const startPos = new THREE.Vector3(7.6, 2.55, 8.2)
+        const heroPos = new THREE.Vector3(5.1, 1.62, 5.75)
         camera.position.copy(startPos)
 
         const renderer = new THREE.WebGLRenderer({
@@ -66,7 +67,7 @@ export function BmwShowroom3D({
         renderer.setSize(width, height)
         renderer.outputColorSpace = THREE.SRGBColorSpace
         renderer.toneMapping = THREE.ACESFilmicToneMapping
-        renderer.toneMappingExposure = isDark ? 1.18 : 1.06
+        renderer.toneMappingExposure = isDark ? 1.05 : 0.98
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFSoftShadowMap
         renderer.domElement.style.width = "100%"
@@ -74,51 +75,59 @@ export function BmwShowroom3D({
         renderer.domElement.style.display = "block"
         container.appendChild(renderer.domElement)
 
+        // Subtle studio environment reflections without harsh blown-out glare
         const pmrem = new THREE.PMREMGenerator(renderer)
         const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
         scene.environment = envTex
-        scene.environmentIntensity = isDark ? 1.1 : 0.95
+        scene.environmentIntensity = isDark ? 0.55 : 0.72
 
-        // Showroom 3-point lighting rig
-        const hemi = new THREE.HemisphereLight(0xffffff, isDark ? 0x18181b : 0xd4d4d8, 0.7)
+        // Balanced soft overhead studio lighting
+        const hemi = new THREE.HemisphereLight(
+          0xf8fafc,
+          isDark ? 0x111113 : 0xd4d4d8,
+          isDark ? 0.45 : 0.65
+        )
         scene.add(hemi)
 
-        const keyLight = new THREE.DirectionalLight(0xffffff, isDark ? 2.4 : 2.1)
-        keyLight.position.set(4.5, 7.5, 5.0)
-        keyLight.castShadow = true
-        keyLight.shadow.mapSize.set(1024, 1024)
-        keyLight.shadow.camera.near = 1
-        keyLight.shadow.camera.far = 20
-        keyLight.shadow.camera.left = -4
-        keyLight.shadow.camera.right = 4
-        keyLight.shadow.camera.top = 4
-        keyLight.shadow.camera.bottom = -4
-        keyLight.shadow.bias = -0.0005
+        const overheadSpot = new THREE.SpotLight(
+          0xffffff,
+          isDark ? 65 : 55,
+          24,
+          Math.PI / 4.2,
+          0.95,
+          1.4
+        )
+        overheadSpot.position.set(1.5, 9.5, 2.5)
+        overheadSpot.castShadow = true
+        overheadSpot.shadow.mapSize.set(1024, 1024)
+        overheadSpot.shadow.camera.near = 2
+        overheadSpot.shadow.camera.far = 20
+        overheadSpot.shadow.bias = -0.0005
+        scene.add(overheadSpot)
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, isDark ? 1.15 : 1.05)
+        keyLight.position.set(5.5, 4.5, 6.5)
         scene.add(keyLight)
 
-        const rimLight = new THREE.DirectionalLight(0xe0f2fe, isDark ? 1.65 : 0.9)
-        rimLight.position.set(-5.5, 3.2, -5.0)
+        const rimLight = new THREE.DirectionalLight(0xe2e8f0, isDark ? 0.95 : 0.55)
+        rimLight.position.set(-6.0, 3.0, -5.5)
         scene.add(rimLight)
 
-        const underFill = new THREE.DirectionalLight(0xfef3c7, 0.45)
-        underFill.position.set(0, -2, 3)
-        scene.add(underFill)
-
-        // Subtle showroom ground shadow + hairline turntable ring
+        // Centered turntable shadow plane + clean calibrated ring
         const shadowPlane = new THREE.Mesh(
-          new THREE.PlaneGeometry(14, 14),
-          new THREE.ShadowMaterial({ opacity: isDark ? 0.55 : 0.22 })
+          new THREE.PlaneGeometry(18, 18),
+          new THREE.ShadowMaterial({ opacity: isDark ? 0.6 : 0.2 })
         )
         shadowPlane.rotation.x = -Math.PI / 2
         shadowPlane.position.y = 0
         shadowPlane.receiveShadow = true
         scene.add(shadowPlane)
 
-        const ringGeo = new THREE.RingGeometry(2.65, 2.675, 96)
+        const ringGeo = new THREE.RingGeometry(2.96, 2.985, 128)
         const ringMat = new THREE.MeshBasicMaterial({
           color: isDark ? 0xffffff : 0x18181b,
           transparent: true,
-          opacity: isDark ? 0.14 : 0.1,
+          opacity: isDark ? 0.16 : 0.11,
           side: THREE.DoubleSide,
         })
         const ring = new THREE.Mesh(ringGeo, ringMat)
@@ -131,11 +140,11 @@ export function BmwShowroom3D({
         controls.dampingFactor = 0.055
         controls.enablePan = false
         controls.enableZoom = false
-        controls.target.set(0, 0.58, 0)
-        controls.minPolarAngle = Math.PI * 0.16
+        controls.target.set(0, 0.48, 0)
+        controls.minPolarAngle = Math.PI * 0.18
         controls.maxPolarAngle = Math.PI * 0.48
-        controls.autoRotate = true
-        controls.autoRotateSpeed = 0.8
+        controls.autoRotate = spinningRef.current
+        controls.autoRotateSpeed = 0.85
 
         let userInteracting = false
         let introStartMs: number | null = null
@@ -167,31 +176,66 @@ export function BmwShowroom3D({
           (gltf) => {
             if (disposed) return
             const car = gltf.scene
+            car.updateMatrixWorld(true)
 
-            // Center & scale proportionally to showroom pedestal
-            const rawBox = new THREE.Box3().setFromObject(car)
-            const size = new THREE.Vector3()
-            rawBox.getSize(size)
-            const maxSpan = Math.max(size.x, size.y, size.z) || 1
-            const scale = 4.65 / maxSpan
-            car.scale.setScalar(scale)
-
-            const scaledBox = new THREE.Box3().setFromObject(car)
-            const center = new THREE.Vector3()
-            scaledBox.getCenter(center)
-            car.position.x -= center.x
-            car.position.z -= center.z
-            car.position.y -= scaledBox.min.y
+            // Compute exact bounding box excluding stray outlier emissive/helper meshes (> 4 units from origin)
+            const bodyBox = new THREE.Box3()
+            const meshBox = new THREE.Box3()
+            const meshSize = new THREE.Vector3()
+            const meshCenter = new THREE.Vector3()
 
             car.traverse((node) => {
               if ((node as { isMesh?: boolean }).isMesh) {
                 const mesh = node as import("three").Mesh
                 mesh.castShadow = true
                 mesh.receiveShadow = true
+                mesh.geometry.computeBoundingBox()
+                if (mesh.geometry.boundingBox) {
+                  meshBox
+                    .copy(mesh.geometry.boundingBox)
+                    .applyMatrix4(mesh.matrixWorld)
+                  meshBox.getSize(meshSize)
+                  meshBox.getCenter(meshCenter)
+                  if (
+                    Math.max(
+                      Math.abs(meshBox.min.x),
+                      Math.abs(meshBox.max.x),
+                      Math.abs(meshBox.min.z),
+                      Math.abs(meshBox.max.z)
+                    ) < 4.0 &&
+                    Math.max(meshSize.x, meshSize.y, meshSize.z) < 6.0
+                  ) {
+                    bodyBox.union(meshBox)
+                  }
+                }
               }
             })
 
-            scene.add(car)
+            if (bodyBox.isEmpty()) {
+              bodyBox.setFromObject(car)
+            }
+
+            const rawSize = new THREE.Vector3()
+            bodyBox.getSize(rawSize)
+            const maxHoriz = Math.max(rawSize.x, rawSize.z) || 1
+            const scale = 4.6 / maxHoriz
+
+            const rawCenter = new THREE.Vector3()
+            bodyBox.getCenter(rawCenter)
+
+            const pivot = new THREE.Group()
+            car.scale.setScalar(scale)
+            car.position.set(
+              -rawCenter.x * scale,
+              -bodyBox.min.y * scale,
+              -rawCenter.z * scale
+            )
+            pivot.add(car)
+            scene.add(pivot)
+
+            // Keep center slightly shifted up on mobile/short viewports? Wait: keeping target (0, 0.42, 0) frames the car dead-center cleanly
+            controls.target.set(0, 0.42, 0)
+
             introStartMs = performance.now()
             setProgress(100)
             setReady(true)
@@ -230,7 +274,7 @@ export function BmwShowroom3D({
           const entry = entries[0]
           if (!entry) return
           const w = Math.max(entry.contentRect.width, 280)
-          const h = Math.max(entry.contentRect.height, 240)
+          const h = Math.max(entry.contentRect.height, 280)
           camera.aspect = w / h
           camera.updateProjectionMatrix()
           renderer.setSize(w, h)
@@ -273,21 +317,10 @@ export function BmwShowroom3D({
   return (
     <div
       className={cn(
-        "relative flex h-full w-full min-h-[280px] select-none items-center justify-center overflow-hidden",
+        "relative flex h-full w-full min-h-[340px] select-none items-center justify-center overflow-hidden",
         className
       )}
     >
-      {/* Ambient radial spotlight backdrop behind the vehicle */}
-      <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0",
-          isDark
-            ? "bg-[radial-gradient(circle_at_50%_55%,rgba(255,255,255,0.08),transparent_62%)]"
-            : "bg-[radial-gradient(circle_at_50%_55%,rgba(0,0,0,0.05),transparent_62%)]"
-        )}
-      />
-
       <div
         ref={containerRef}
         className="h-full w-full cursor-grab active:cursor-grabbing"
@@ -319,19 +352,6 @@ export function BmwShowroom3D({
       {error && (
         <div className="absolute inset-0 flex items-center justify-center px-[21px] text-center">
           <p className="text-[13px] leading-[21px] text-muted-foreground">{error}</p>
-        </div>
-      )}
-
-      {ready && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[8px] flex items-center justify-between px-[8px] text-[12px] text-muted-foreground">
-          <span>Drag to orbit 360°</span>
-          <button
-            type="button"
-            onClick={() => setSpinning((s) => !s)}
-            className="pointer-events-auto cursor-pointer rounded-full px-[10px] py-[3px] text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            {spinning ? "Pause Rotation" : "Auto Rotate"}
-          </button>
         </div>
       )}
     </div>
