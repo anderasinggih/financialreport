@@ -74,6 +74,7 @@ export function GoalsShowcase({
   const [monthlyPlan, setMonthlyPlan] = useState<number>(15_000_000)
   const [hoveredPlanId, setHoveredPlanId] = useState<string | null>(null)
   const [spinning, setSpinning] = useState(true)
+  const [lightsOn, setLightsOn] = useState(true)
 
   const metrics = useMemo(() => {
     const annual = buildAnnualEvaluation(data)
@@ -120,7 +121,7 @@ export function GoalsShowcase({
     >
       {/* Full-Viewport Interactive 3D Showroom Background */}
       <div className="absolute inset-0">
-        <BmwShowroom3D isDark={isDark} spinning={spinning} />
+        <BmwShowroom3D isDark={isDark} spinning={spinning} lightsOn={lightsOn} />
       </div>
 
       {/* Floating Top HUD (Left Title + Right Live Progress) */}
@@ -265,6 +266,13 @@ export function GoalsShowcase({
 
               <div className="pointer-events-auto flex items-center gap-[16px] text-[12px] text-muted-foreground">
                 <span className="hidden sm:inline">Drag anywhere to orbit 360°</span>
+                <button
+                  type="button"
+                  onClick={() => setLightsOn((l) => !l)}
+                  className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {lightsOn ? "Lights Off" : "Lights On"}
+                </button>
                 <button
                   type="button"
                   onClick={() => setSpinning((s) => !s)}

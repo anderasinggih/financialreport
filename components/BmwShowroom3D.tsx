@@ -5,15 +5,56 @@ import { AnimatePresence, motion } from "motion/react"
 import { APPLE_EASE, APPLE_EXIT_EASE } from "@/components/MotionPrimitives"
 import { cn } from "cn"
 
+function createGlowTexture(innerHex: string, midHex: string) {
+  const size = 256
+  const canvas = document.createElement("canvas")
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return null
+
+  const c = size / 2
+  const grad = ctx.createRadialGradient(c, c, 0, c, c, c)
+  grad.addColorStop(0, innerHex)
+  grad.addColorStop(0.18, midHex)
+  grad.addColorStop(0.5, "rgba(0,0,0,0.08)")
+  grad.addColorStop(1, "rgba(0,0,0,0)")
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, size, size)
+
+  // Subtle horizontal anamorphic headlight streak for "silau" camera flare
+  ctx.globalCompositeOperation = "lighter"
+  const streak = ctx.createLinearGradient(0, c, size, c)
+  streak.addColorStop(0, "rgba(0,0,0,0)")
+  streak.addColorStop(0.35, midHex)
+  streak.addColorStop(0.5, innerHex)
+  streak.addColorStop(0.65, midHex)
+  streak.addColorStop(1, "rgba(0,0,0,0)")
+  ctx.fillStyle = streak
+  ctx.fillRect(0, c - 3, size, 6)
+
+  return canvas
+}
+
+interface LightMatEntry {
+  mat: import("three").MeshStandardMaterial
+  kind: "head" | "brake" | "accent"
+  origColor: import("three").Color
+  origEmissive: import("three").Color
+  origIntensity: number
+}
+
 export function BmwShowroom3D({
   isDark = false,
   modelUrl = "/models/2018_bmw_m5_f90.glb",
   spinning = true,
+  lightsOn = true,
   className,
 }: {
   isDark?: boolean
   modelUrl?: string
   spinning?: boolean
+  lightsOn?: boolean
   className?: string
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -21,11 +62,18 @@ export function BmwShowroom3D({
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const spinningRef = useRef(spinning)
+  const lightsOnRef = useRef(lightsOn)
+  const applyLightsRef = useRef<((enabled: boolean) => void) | null>(null)
   const resumeTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     spinningRef.current = spinning
   }, [spinning])
+
+  useEffect(() => {
+    lightsOnRef.current = lightsOn
+    applyLightsRef.current?.(lightsOn)
+  }, [lightsOn])
 
   useEffect(() => {
     const container = containerRef.current
@@ -38,13 +86,25 @@ export function BmwShowroom3D({
 
     async function init() {
       try {
-        const [THREE, { GLTFLoader }, { OrbitControls }, { RoomEnvironment }] =
-          await Promise.all([
-            import("three"),
-            import("three/examples/jsm/loaders/GLTFLoader.js"),
-            import("three/examples/jsm/controls/OrbitControls.js"),
-            import("three/examples/jsm/environments/RoomEnvironment.js"),
-          ])
+        const [
+          THREE,
+          { GLTFLoader },
+          { OrbitControls },
+          { RoomEnvironment },
+          { EffectComposer },
+          { RenderPass },
+          { UnrealBloomPass },
+          { OutputPass },
+        ] = await Promise.all([
+          import("three"),
+          import("three/examples/jsm/loaders/GLTFLoader.js"),
+          import("three/examples/jsm/controls/OrbitControls.js"),
+          import("three/examples/jsm/environments/RoomEnvironment.js"),
+          import("three/examples/jsm/postprocessing/EffectComposer.js"),
+          import("three/examples/jsm/postprocessing/RenderPass.js"),
+          import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
+          import("three/examples/jsm/postprocessing/OutputPass.js"),
+        ])
 
         if (disposed || !container) return
 
@@ -52,6 +112,9 @@ export function BmwShowroom3D({
         const height = Math.max(container.clientHeight, 320)
 
         const scene = new THREE.Scene()
+        if (isDark) {
+          scene.background = new THREE.Color(0x0a0a0a)
+        }
 
         const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100)
         const startPos = new THREE.Vector3(7.6, 2.55, 8.2)
@@ -60,14 +123,14 @@ export function BmwShowroom3D({
 
         const renderer = new THREE.WebGLRenderer({
           antialias: true,
-          alpha: true,
+          alpha: !isDark,
           powerPreference: "high-performance",
         })
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
         renderer.setSize(width, height)
         renderer.outputColorSpace = THREE.SRGBColorSpace
         renderer.toneMapping = THREE.ACESFilmicToneMapping
-        renderer.toneMappingExposure = isDark ? 1.05 : 0.98
+        renderer.toneMappingExposure = isDark ? 1.0 : 1.02
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFSoftShadowMap
         renderer.domElement.style.width = "100%"
@@ -75,23 +138,42 @@ export function BmwShowroom3D({
         renderer.domElement.style.display = "block"
         container.appendChild(renderer.domElement)
 
-        // Subtle studio environment reflections without harsh blown-out glare
+        // Selective HDR Bloom composer for Dark Mode showroom; clean alpha pass for Light Mode
+        let composer: import("three/examples/jsm/postprocessing/EffectComposer.js").EffectComposer | null =
+          null
+        let bloomPass: import("three/examples/jsm/postprocessing/UnrealBloomPass.js").UnrealBloomPass | null =
+          null
+        if (isDark) {
+          composer = new EffectComposer(renderer)
+          composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+          composer.setSize(width, height)
+          composer.addPass(new RenderPass(scene, camera))
+          bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(width, height),
+            0.9,
+            0.55,
+            0.92
+          )
+          composer.addPass(bloomPass)
+          composer.addPass(new OutputPass())
+        }
+
         const pmrem = new THREE.PMREMGenerator(renderer)
         const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
         scene.environment = envTex
-        scene.environmentIntensity = isDark ? 0.55 : 0.72
+        scene.environmentIntensity = isDark ? 0.48 : 0.68
 
-        // Balanced soft overhead studio lighting
+        // Soft overhead studio lighting
         const hemi = new THREE.HemisphereLight(
           0xf8fafc,
           isDark ? 0x111113 : 0xd4d4d8,
-          isDark ? 0.45 : 0.65
+          isDark ? 0.4 : 0.62
         )
         scene.add(hemi)
 
         const overheadSpot = new THREE.SpotLight(
           0xffffff,
-          isDark ? 65 : 55,
+          isDark ? 55 : 48,
           24,
           Math.PI / 4.2,
           0.95,
@@ -105,23 +187,28 @@ export function BmwShowroom3D({
         overheadSpot.shadow.bias = -0.0005
         scene.add(overheadSpot)
 
-        const keyLight = new THREE.DirectionalLight(0xffffff, isDark ? 1.15 : 1.05)
+        const keyLight = new THREE.DirectionalLight(0xffffff, isDark ? 1.0 : 0.95)
         keyLight.position.set(5.5, 4.5, 6.5)
         scene.add(keyLight)
 
-        const rimLight = new THREE.DirectionalLight(0xe2e8f0, isDark ? 0.95 : 0.55)
+        const rimLight = new THREE.DirectionalLight(0xe2e8f0, isDark ? 0.85 : 0.45)
         rimLight.position.set(-6.0, 3.0, -5.5)
         scene.add(rimLight)
 
-        // Centered turntable shadow plane + clean calibrated ring
-        const shadowPlane = new THREE.Mesh(
-          new THREE.PlaneGeometry(18, 18),
-          new THREE.ShadowMaterial({ opacity: isDark ? 0.6 : 0.2 })
-        )
-        shadowPlane.rotation.x = -Math.PI / 2
-        shadowPlane.position.y = 0
-        shadowPlane.receiveShadow = true
-        scene.add(shadowPlane)
+        // Floor plane that catches real headlight beams, brake glow, and shadow
+        const floorGeo = new THREE.CircleGeometry(12, 96)
+        const floorMat = isDark
+          ? new THREE.MeshStandardMaterial({
+              color: 0x0b0b0d,
+              roughness: 0.42,
+              metalness: 0.22,
+            })
+          : new THREE.ShadowMaterial({ opacity: 0.2 })
+        const floorMesh = new THREE.Mesh(floorGeo, floorMat)
+        floorMesh.rotation.x = -Math.PI / 2
+        floorMesh.position.y = 0
+        floorMesh.receiveShadow = true
+        scene.add(floorMesh)
 
         const ringGeo = new THREE.RingGeometry(2.96, 2.985, 128)
         const ringMat = new THREE.MeshBasicMaterial({
@@ -132,7 +219,7 @@ export function BmwShowroom3D({
         })
         const ring = new THREE.Mesh(ringGeo, ringMat)
         ring.rotation.x = -Math.PI / 2
-        ring.position.y = 0.003
+        ring.position.y = 0.004
         scene.add(ring)
 
         const controls = new OrbitControls(camera, renderer.domElement)
@@ -140,7 +227,7 @@ export function BmwShowroom3D({
         controls.dampingFactor = 0.055
         controls.enablePan = false
         controls.enableZoom = false
-        controls.target.set(0, 0.48, 0)
+        controls.target.set(0, 0.42, 0)
         controls.minPolarAngle = Math.PI * 0.18
         controls.maxPolarAngle = Math.PI * 0.48
         controls.autoRotate = spinningRef.current
@@ -170,6 +257,15 @@ export function BmwShowroom3D({
         controls.addEventListener("start", onStartDrag)
         controls.addEventListener("end", onEndDrag)
 
+        const lightRigGroup = new THREE.Group()
+        scene.add(lightRigGroup)
+
+        const lightEntries: LightMatEntry[] = []
+        const seenMaterials = new Set<string>()
+        const flareSprites: import("three").Sprite[] = []
+        const beamLights: (import("three").SpotLight | import("three").PointLight)[] = []
+        const flareTextures: import("three").Texture[] = []
+
         const loader = new GLTFLoader()
         loader.load(
           modelUrl,
@@ -178,11 +274,9 @@ export function BmwShowroom3D({
             const car = gltf.scene
             car.updateMatrixWorld(true)
 
-            // Compute exact bounding box excluding stray outlier emissive/helper meshes (> 4 units from origin)
             const bodyBox = new THREE.Box3()
             const meshBox = new THREE.Box3()
             const meshSize = new THREE.Vector3()
-            const meshCenter = new THREE.Vector3()
 
             car.traverse((node) => {
               if ((node as { isMesh?: boolean }).isMesh) {
@@ -195,7 +289,6 @@ export function BmwShowroom3D({
                     .copy(mesh.geometry.boundingBox)
                     .applyMatrix4(mesh.matrixWorld)
                   meshBox.getSize(meshSize)
-                  meshBox.getCenter(meshCenter)
                   if (
                     Math.max(
                       Math.abs(meshBox.min.x),
@@ -211,9 +304,7 @@ export function BmwShowroom3D({
               }
             })
 
-            if (bodyBox.isEmpty()) {
-              bodyBox.setFromObject(car)
-            }
+            if (bodyBox.isEmpty()) bodyBox.setFromObject(car)
 
             const rawSize = new THREE.Vector3()
             bodyBox.getSize(rawSize)
@@ -232,10 +323,220 @@ export function BmwShowroom3D({
             )
             pivot.add(car)
             scene.add(pivot)
+            pivot.updateMatrixWorld(true)
 
-            // Keep center slightly shifted up on mobile/short viewports? Wait: keeping target (0, 0.42, 0) frames the car dead-center cleanly
+            // Locate exact front headlight & rear taillight clusters + classify emissive materials
+            const splitClusterCenters = (
+              mesh: import("three").Mesh
+            ): [import("three").Vector3, import("three").Vector3] | null => {
+              const posAttr = mesh.geometry.getAttribute("position")
+              if (!posAttr) return null
+              const leftSum = new THREE.Vector3()
+              const rightSum = new THREE.Vector3()
+              let leftCount = 0
+              let rightCount = 0
+              const v = new THREE.Vector3()
+              for (let i = 0; i < posAttr.count; i++) {
+                v.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld)
+                if (v.x < 0) {
+                  leftSum.add(v)
+                  leftCount++
+                } else {
+                  rightSum.add(v)
+                  rightCount++
+                }
+              }
+              if (!leftCount || !rightCount) return null
+              return [
+                leftSum.divideScalar(leftCount),
+                rightSum.divideScalar(rightCount),
+              ]
+            }
+
+            let headClusters: [import("three").Vector3, import("three").Vector3] | null =
+              null
+            let tailClusters: [import("three").Vector3, import("three").Vector3] | null =
+              null
+
+            car.traverse((node) => {
+              if (!(node as { isMesh?: boolean }).isMesh) return
+              const mesh = node as import("three").Mesh
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+
+              for (const rawMat of mats) {
+                if (!rawMat || !("emissive" in rawMat)) continue
+                const mat = rawMat as import("three").MeshStandardMaterial
+                const matName = mat.name || ""
+
+                if (
+                  matName === "BMW_M5CompetitionReward_2019LightEmissiveA_Material" &&
+                  !headClusters
+                ) {
+                  headClusters = splitClusterCenters(mesh)
+                }
+                if (matName === "reartail" && !tailClusters) {
+                  tailClusters = splitClusterCenters(mesh)
+                }
+
+                if (seenMaterials.has(mat.uuid)) continue
+
+                let kind: LightMatEntry["kind"] | null = null
+                if (
+                  matName === "BMW_M5CompetitionReward_2019LightEmissiveA_Material" ||
+                  matName === "material_95"
+                ) {
+                  kind = "head"
+                } else if (
+                  matName === "reartail" ||
+                  matName === "rearligh3" ||
+                  matName === "rearred" ||
+                  matName === "redg"
+                ) {
+                  kind = "brake"
+                } else if (matName === "blinkerfront") {
+                  kind = "accent"
+                }
+
+                if (kind) {
+                  seenMaterials.add(mat.uuid)
+                  lightEntries.push({
+                    mat,
+                    kind,
+                    origColor: mat.color.clone(),
+                    origEmissive: mat.emissive.clone(),
+                    origIntensity: mat.emissiveIntensity ?? 1,
+                  })
+                }
+              }
+            })
+
+            // Create dazzling glare sprites + forward headlight beams + rear red brake glow
+            const headCanvas = createGlowTexture(
+              "rgba(255,255,255,1)",
+              "rgba(215,236,255,0.85)"
+            )
+            const brakeCanvas = createGlowTexture(
+              "rgba(255,140,140,0.95)",
+              "rgba(255,20,35,0.78)"
+            )
+            const headTex = headCanvas ? new THREE.CanvasTexture(headCanvas) : null
+            const brakeTex = brakeCanvas ? new THREE.CanvasTexture(brakeCanvas) : null
+            if (headTex) flareTextures.push(headTex)
+            if (brakeTex) flareTextures.push(brakeTex)
+
+            const fallbackFront: [import("three").Vector3, import("three").Vector3] = [
+              new THREE.Vector3(-0.62, 0.68, 2.02),
+              new THREE.Vector3(0.62, 0.68, 2.02),
+            ]
+            const fallbackRear: [import("three").Vector3, import("three").Vector3] = [
+              new THREE.Vector3(-0.64, 0.84, -2.06),
+              new THREE.Vector3(0.64, 0.84, -2.06),
+            ]
+
+            const heads = headClusters || fallbackFront
+            const tails = tailClusters || fallbackRear
+
+            heads.forEach((pos) => {
+              // Position slightly forward of glass to prevent z-occlusion
+              const worldPos = pos.clone().add(new THREE.Vector3(0, 0, 0.08))
+
+              if (headTex) {
+                const sprite = new THREE.Sprite(
+                  new THREE.SpriteMaterial({
+                    map: headTex,
+                    color: 0xf4f9ff,
+                    transparent: true,
+                    opacity: isDark ? 0.88 : 0.68,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                    depthTest: true,
+                  })
+                )
+                sprite.position.copy(worldPos)
+                sprite.scale.set(1.25, 0.72, 1)
+                lightRigGroup.add(sprite)
+                flareSprites.push(sprite)
+              }
+
+              const beam = new THREE.SpotLight(
+                0xeef6ff,
+                isDark ? 36 : 18,
+                11,
+                Math.PI / 5.5,
+                0.72,
+                1.45
+              )
+              beam.position.copy(worldPos)
+              beam.target.position.set(pos.x * 1.15, 0.05, pos.z + 5.8)
+              lightRigGroup.add(beam)
+              lightRigGroup.add(beam.target)
+              beamLights.push(beam)
+            })
+
+            tails.forEach((pos) => {
+              const worldPos = pos.clone().add(new THREE.Vector3(0, 0, -0.07))
+
+              if (brakeTex) {
+                const sprite = new THREE.Sprite(
+                  new THREE.SpriteMaterial({
+                    map: brakeTex,
+                    color: 0xff2233,
+                    transparent: true,
+                    opacity: isDark ? 0.82 : 0.58,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                    depthTest: true,
+                  })
+                )
+                sprite.position.copy(worldPos)
+                sprite.scale.set(1.1, 0.65, 1)
+                lightRigGroup.add(sprite)
+                flareSprites.push(sprite)
+              }
+
+              const brakeGlow = new THREE.PointLight(
+                0xff1a2b,
+                isDark ? 7.5 : 3.5,
+                3.6,
+                1.8
+              )
+              brakeGlow.position.copy(worldPos.clone().add(new THREE.Vector3(0, -0.1, -0.25)))
+              lightRigGroup.add(brakeGlow)
+              beamLights.push(brakeGlow)
+            })
+
+            const applyLights = (enabled: boolean) => {
+              lightEntries.forEach((entry) => {
+                if (!enabled) {
+                  entry.mat.color.copy(entry.origColor)
+                  entry.mat.emissive.copy(entry.origEmissive)
+                  entry.mat.emissiveIntensity = entry.origIntensity
+                } else if (entry.kind === "head") {
+                  entry.mat.color.setHex(0xffffff)
+                  entry.mat.emissive.setHex(0xf0f7ff)
+                  entry.mat.emissiveIntensity = isDark ? 7.5 : 8.5
+                } else if (entry.kind === "brake") {
+                  entry.mat.color.setHex(0xff2030)
+                  entry.mat.emissive.setHex(0xff1022)
+                  entry.mat.emissiveIntensity = isDark ? 6.2 : 6.8
+                } else {
+                  entry.mat.emissive.setHex(0xffaa22)
+                  entry.mat.emissiveIntensity = 3.2
+                }
+                entry.mat.needsUpdate = true
+              })
+              flareSprites.forEach((s) => {
+                s.visible = enabled
+              })
+              beamLights.forEach((l) => {
+                l.visible = enabled
+              })
+            }
+
+            applyLightsRef.current = applyLights
+            applyLights(lightsOnRef.current)
+
             controls.target.set(0, 0.42, 0)
-
             introStartMs = performance.now()
             setProgress(100)
             setReady(true)
@@ -265,7 +566,8 @@ export function BmwShowroom3D({
 
           controls.autoRotate = !userInteracting && spinningRef.current
           controls.update()
-          renderer.render(scene, camera)
+          if (composer) composer.render()
+          else renderer.render(scene, camera)
         }
         animId = window.requestAnimationFrame(renderLoop)
 
@@ -278,17 +580,24 @@ export function BmwShowroom3D({
           camera.aspect = w / h
           camera.updateProjectionMatrix()
           renderer.setSize(w, h)
+          composer?.setSize(w, h)
+          bloomPass?.setSize(w, h)
         })
         resizeObserver.observe(container)
 
         cleanupRenderer = () => {
+          applyLightsRef.current = null
           controls.removeEventListener("start", onStartDrag)
           controls.removeEventListener("end", onEndDrag)
           controls.dispose()
+          flareTextures.forEach((t) => t.dispose())
           envTex.dispose()
           pmrem.dispose()
+          floorGeo.dispose()
+          floorMat.dispose()
           ringGeo.dispose()
           ringMat.dispose()
+          composer?.dispose()
           renderer.dispose()
           if (renderer.domElement.parentNode === container) {
             container.removeChild(renderer.domElement)
