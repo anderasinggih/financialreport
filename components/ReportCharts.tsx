@@ -8,7 +8,11 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  Label,
   LabelList,
+  Pie,
+  PieChart,
+  ReferenceLine,
   Scatter,
   ScatterChart,
   XAxis,
@@ -734,5 +738,413 @@ export function CategoryBarChart({
         </BarChart>
       </ChartContainer>
     </ChartReveal>
+  )
+}
+
+const DONUT_PALETTE = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "oklch(0.64 0.08 210)",
+]
+
+const DONUT_CONFIG = {
+  amount: { label: "Amount", color: "var(--chart-1)" },
+} satisfies ChartConfig
+
+export interface DonutCategoryItem {
+  category: string
+  label: string
+  amount: number
+  sharePercent: number
+}
+
+export function CategoryDonutChart({
+  items,
+  centerLabel = "Total Spent",
+  height = 233,
+  onSelect,
+}: {
+  items: DonutCategoryItem[]
+  centerLabel?: string
+  height?: ChartHeight
+  onSelect?: (category: string) => void
+}) {
+  const nonZero = items.filter((it) => Number(it.amount) > 0)
+  if (nonZero.length === 0) {
+    return (
+      <p className="py-[34px] text-center text-[13px] leading-[21px] text-muted-foreground">
+        No expenses recorded for this period yet.
+      </p>
+    )
+  }
+
+  const total = nonZero.reduce((acc, it) => acc + Number(it.amount || 0), 0)
+  const top5 = nonZero.slice(0, 5)
+  const rest = nonZero.slice(5)
+  const slices =
+    rest.length > 0
+      ? [
+          ...top5,
+          {
+            category: "__other__",
+            label: "Other",
+            amount: rest.reduce((acc, it) => acc + Number(it.amount || 0), 0),
+            sharePercent: Number(
+              rest.reduce((acc, it) => acc + Number(it.sharePercent || 0), 0).toFixed(1)
+            ),
+          },
+        ]
+      : top5
+
+  const data = slices.map((slice, idx) => ({
+    ...slice,
+    fill: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+  }))
+
+  const box = chartBoxProps(height)
+
+  return (
+    <div className="grid items-center gap-[13px] sm:grid-cols-12">
+      <div className="sm:col-span-6">
+        <ChartReveal mode="bloom" className={box.wrapperClass}>
+          <ChartContainer config={DONUT_CONFIG} className={box.containerClass} style={box.style}>
+            <PieChart>
+              <ChartTooltip
+                cursor={false}
+                content={
+                  <ChartTooltipContent
+                    hideLabel
+                    formatter={(value, _name, item) => (
+                      <div className="flex w-full items-center justify-between gap-[13px]">
+                        <span className="text-muted-foreground">
+                          {item.payload?.label} ({item.payload?.sharePercent}%)
+                        </span>
+                        <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
+                      </div>
+                    )}
+                  />
+                }
+              />
+              <Pie
+                data={data}
+                dataKey="amount"
+                nameKey="label"
+                innerRadius="58%"
+                outerRadius="86%"
+                strokeWidth={2}
+                stroke="var(--card)"
+                paddingAngle={2}
+                isAnimationActive={false}
+              >
+                {data.map((entry) => (
+                  <Cell
+                    key={entry.category}
+                    fill={entry.fill}
+                    className={
+                      onSelect && entry.category !== "__other__" ? "cursor-pointer" : undefined
+                    }
+                    onClick={
+                      onSelect && entry.category !== "__other__"
+                        ? () => onSelect(entry.category)
+                        : undefined
+                    }
+                  />
+                ))}
+                <Label
+                  content={({ viewBox }) => {
+                    if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+                      return (
+                        <text
+                          x={viewBox.cx}
+                          y={viewBox.cy}
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                        >
+                          <tspan
+                            x={viewBox.cx}
+                            y={(viewBox.cy || 0) - 6}
+                            className="fill-foreground text-[16px] font-bold"
+                          >
+                            {fmtCompact(total)}
+                          </tspan>
+                          <tspan
+                            x={viewBox.cx}
+                            y={(viewBox.cy || 0) + 14}
+                            className="fill-muted-foreground text-[12px]"
+                          >
+                            {centerLabel}
+                          </tspan>
+                        </text>
+                      )
+                    }
+                    return null
+                  }}
+                />
+              </Pie>
+            </PieChart>
+          </ChartContainer>
+        </ChartReveal>
+      </div>
+
+      <div className="divide-y divide-border sm:col-span-6">
+        {data.map((slice) => (
+          <button
+            key={slice.category}
+            type="button"
+            disabled={!onSelect || slice.category === "__other__"}
+            onClick={
+              onSelect && slice.category !== "__other__"
+                ? () => onSelect(slice.category)
+                : undefined
+            }
+            className="flex w-full items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] disabled:cursor-default"
+          >
+            <span className="flex min-w-0 items-center gap-[8px]">
+              <span
+                className="size-[8px] shrink-0 rounded-full"
+                style={{ backgroundColor: slice.fill }}
+              />
+              <span className="truncate font-medium">{slice.label}</span>
+            </span>
+            <span className="tabular shrink-0 text-muted-foreground">
+              {fmtCompact(slice.amount)} · {slice.sharePercent}%
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export interface MixSliceItem {
+  id: string
+  label: string
+  amount: number
+  sharePercent: number
+}
+
+const MIX_COLORS: Record<string, string> = {
+  essentials: "var(--chart-1)",
+  food: "var(--chart-2)",
+  lifestyle: "var(--chart-3)",
+}
+
+export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) {
+  const total = buckets.reduce((acc, b) => acc + Number(b.amount || 0), 0)
+  const nonZero = buckets.filter((b) => b.amount > 0)
+
+  if (nonZero.length === 0) {
+    return (
+      <p className="py-[21px] text-center text-[13px] leading-[21px] text-muted-foreground">
+        No spending breakdown yet.
+      </p>
+    )
+  }
+
+  const data = nonZero.map((b) => ({
+    ...b,
+    fill: MIX_COLORS[b.id] || "var(--chart-5)",
+  }))
+
+  return (
+    <ChartReveal mode="bloom" className="h-[195px] w-full min-w-0">
+      <ChartContainer config={DONUT_CONFIG} className="aspect-auto h-full w-full min-w-0">
+        <PieChart>
+          <ChartTooltip
+            cursor={false}
+            content={
+              <ChartTooltipContent
+                hideLabel
+                formatter={(value, _name, item) => (
+                  <div className="flex w-full items-center justify-between gap-[13px]">
+                    <span className="text-muted-foreground">
+                      {item.payload?.label} ({item.payload?.sharePercent}%)
+                    </span>
+                    <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
+                  </div>
+                )}
+              />
+            }
+          />
+          <Pie
+            data={data}
+            dataKey="amount"
+            nameKey="label"
+            innerRadius="56%"
+            outerRadius="86%"
+            strokeWidth={2}
+            stroke="var(--card)"
+            paddingAngle={2}
+            isAnimationActive={false}
+          >
+            {data.map((entry) => (
+              <Cell key={entry.id} fill={entry.fill} />
+            ))}
+            <Label
+              content={({ viewBox }) => {
+                if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+                  return (
+                    <text
+                      x={viewBox.cx}
+                      y={viewBox.cy}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                    >
+                      <tspan
+                        x={viewBox.cx}
+                        y={(viewBox.cy || 0) - 6}
+                        className="fill-foreground text-[15px] font-bold"
+                      >
+                        {fmtCompact(total)}
+                      </tspan>
+                      <tspan
+                        x={viewBox.cx}
+                        y={(viewBox.cy || 0) + 13}
+                        className="fill-muted-foreground text-[11px]"
+                      >
+                        Total Spend
+                      </tspan>
+                    </text>
+                  )
+                }
+                return null
+              }}
+            />
+          </Pie>
+        </PieChart>
+      </ChartContainer>
+    </ChartReveal>
+  )
+}
+
+const BALANCE_CONFIG = {
+  balance: { label: "Balance", color: "var(--chart-2)" },
+} satisfies ChartConfig
+
+export interface BalanceAccountItem {
+  id: string
+  name: string
+  type?: string
+  balance: number
+}
+
+export function BalanceSheetChart({
+  wallets,
+  assets,
+  liabilities,
+  netWorth,
+  height = 233,
+}: {
+  wallets: BalanceAccountItem[]
+  assets: number
+  liabilities: number
+  netWorth: number
+  height?: ChartHeight
+}) {
+  const rows = [...wallets]
+    .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
+    .map((w) => ({
+      id: w.id,
+      name: w.name,
+      balance: Number(w.balance || 0),
+    }))
+
+  const box = chartBoxProps(height)
+
+  return (
+    <div className="space-y-[13px]">
+      <div className="grid grid-cols-3 gap-[8px] rounded-[13px] border bg-muted/30 p-[10px] text-[13px] leading-[21px]">
+        <div className="min-w-0">
+          <p className="truncate text-[12px] text-muted-foreground">Assets</p>
+          <p className="tabular truncate font-semibold text-emerald-600 dark:text-emerald-400">
+            {fmtCompact(assets)}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[12px] text-muted-foreground">Liabilities</p>
+          <p
+            className={cn(
+              "tabular truncate font-semibold",
+              liabilities > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
+            )}
+          >
+            {fmtCompact(liabilities)}
+          </p>
+        </div>
+        <div className="min-w-0 text-right">
+          <p className="truncate text-[12px] text-muted-foreground">Net Worth</p>
+          <p
+            className={cn(
+              "tabular truncate font-semibold",
+              netWorth >= 0
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-red-600 dark:text-red-400"
+            )}
+          >
+            {fmtCompact(netWorth)}
+          </p>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="py-[21px] text-center text-[13px] leading-[21px] text-muted-foreground">
+          No account balance records found.
+        </p>
+      ) : (
+        <ChartReveal mode="wipe" className={box.wrapperClass}>
+          <ChartContainer config={BALANCE_CONFIG} className={box.containerClass} style={box.style}>
+            <BarChart
+              accessibilityLayer
+              data={rows}
+              layout="vertical"
+              margin={{ left: 5, right: 13, top: 5, bottom: 5 }}
+            >
+              <CartesianGrid horizontal={false} />
+              <YAxis
+                dataKey="name"
+                type="category"
+                tickLine={false}
+                tickMargin={5}
+                axisLine={false}
+                width={116}
+                tick={{ fontSize: 12 }}
+              />
+              <XAxis
+                type="number"
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(v) => fmtCompact(Number(v))}
+                tick={{ fontSize: 12 }}
+              />
+              <ReferenceLine x={0} stroke="var(--border)" strokeWidth={1.5} />
+              <ChartTooltip
+                cursor={false}
+                content={
+                  <ChartTooltipContent
+                    formatter={(value) => (
+                      <div className="flex w-full items-center justify-between gap-[13px]">
+                        <span className="text-muted-foreground">Balance</span>
+                        <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
+                      </div>
+                    )}
+                  />
+                }
+              />
+              <Bar dataKey="balance" radius={5} barSize={21} isAnimationActive={false}>
+                {rows.map((entry) => (
+                  <Cell
+                    key={entry.id}
+                    fill={entry.balance >= 0 ? "var(--chart-2)" : "var(--destructive)"}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ChartContainer>
+        </ChartReveal>
+      )}
+    </div>
   )
 }

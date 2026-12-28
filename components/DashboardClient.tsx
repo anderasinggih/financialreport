@@ -305,7 +305,13 @@ export function DashboardClient() {
             )}
 
             <TabsContent value="0" className="mt-0">
-              <ExecutiveSlide data={dashboard} />
+              <ExecutiveSlide
+                data={dashboard}
+                onSelectCategory={(catKey) => {
+                  setSlide("3")
+                  updateFilters({ category: catKey, allMonths: false })
+                }}
+              />
             </TabsContent>
 
             <TabsContent value="1" className="mt-0">

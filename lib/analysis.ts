@@ -508,6 +508,69 @@ export function buildMonthComparison(data: DashboardResponse) {
   }
 }
 
+export function evaluateBalanceSheetHealth(data: DashboardResponse): {
+  status: "healthy" | "watch" | "alert"
+  badge: string
+  rule: string
+  assets: number
+  liabilities: number
+  netWorth: number
+  positiveCount: number
+  negativeCount: number
+} {
+  const wallets = data.wallets?.wallets || []
+  const positiveSum = wallets.reduce((acc, w) => (w.balance > 0 ? acc + Number(w.balance) : acc), 0)
+  const negativeSum = wallets.reduce((acc, w) => (w.balance < 0 ? acc + Math.abs(Number(w.balance)) : acc), 0)
+  const assets = Math.max(Number(data.summary.totalAssets || 0), positiveSum)
+  const liabilities = Math.max(Number(data.summary.totalLiabilities || 0), negativeSum)
+  const netWorth = Number(data.summary.netWorth ?? assets - liabilities)
+  const positiveCount = wallets.filter((w) => w.balance > 0).length
+  const negativeCount = wallets.filter((w) => w.balance < 0).length
+
+  if (netWorth <= 0) {
+    return {
+      status: "alert",
+      badge: "Needs Attention · Net Worth <= 0",
+      rule: "Healthy: Assets exceed Liabilities (green bars far right), with no negative account balances.",
+      assets,
+      liabilities,
+      netWorth,
+      positiveCount,
+      negativeCount,
+    }
+  }
+
+  if (negativeCount > 0 || (assets > 0 && liabilities >= assets * 0.3)) {
+    return {
+      status: "watch",
+      badge:
+        negativeCount > 0
+          ? `Watch · ${negativeCount} negative account`
+          : "Watch · Liabilities above 30% of assets",
+      rule: "Healthy: Assets exceed Liabilities (green bars far right), with no negative account balances.",
+      assets,
+      liabilities,
+      netWorth,
+      positiveCount,
+      negativeCount,
+    }
+  }
+
+  return {
+    status: "healthy",
+    badge:
+      liabilities === 0
+        ? "Healthy · Positive Net Worth, Zero Debt"
+        : "Healthy · Assets Cover Liabilities",
+    rule: "Healthy: Assets exceed Liabilities (green bars far right), with no negative account balances.",
+    assets,
+    liabilities,
+    netWorth,
+    positiveCount,
+    negativeCount,
+  }
+}
+
 export const CHART_HEALTH_RULES = {
   cashflowGrowth:
     "Healthy: Green line (Income) stays above Spending line, and Blue dashed line (Cumulative Net) slopes upward.",
@@ -519,6 +582,10 @@ export const CHART_HEALTH_RULES = {
     "Healthy: Dots stay clustered near the bottom. Isolated high dots are outlier purchases to review.",
   annualScatter:
     "Healthy: Dots closer to bottom-left mean fewer transactions and lower total spend.",
+  balanceSheet:
+    "Healthy: Green positive bars stay comfortably above zero with Net Worth growing and no red overdrawn accounts.",
+  categoryDonut:
+    "Healthy: Balanced slices with no single category dominating over 45% of total monthly spending.",
 } as const
 
 

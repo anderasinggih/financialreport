@@ -28,11 +28,14 @@ import { RollingIDR } from "@/components/RollingCurrency"
 import { TransactionTypeBadge } from "@/components/TransactionTypeBadge"
 import {
   AnnualMonthScatterChart,
+  BalanceSheetChart,
   CashflowGrowthLineChart,
   CategoryBarChart,
+  CategoryDonutChart,
   DailyCumulativeComboChart,
   MonthlyExpenseScatterChart,
   SpendVsCountComboChart,
+  SpendingMixDonutChart,
 } from "@/components/ReportCharts"
 import type {
   DashboardResponse,
@@ -47,6 +50,7 @@ import {
   buildMonthlyEvaluation,
   buildSpendingMix,
   CHART_HEALTH_RULES,
+  evaluateBalanceSheetHealth,
   extractBudgetStatus,
   type MetricComparison,
   type ReportNote,
@@ -240,40 +244,46 @@ export function SpendingMixCard({
   }
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Essentials vs Food vs Lifestyle</CardTitle>
         <CardDescription>{subtitle}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-[13px]">
-        <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
-          {buckets.map((b) =>
-            b.sharePercent > 0 ? (
-              <div
-                key={b.id}
-                className={bucketColors[b.id]}
-                style={{ width: `${b.sharePercent}%` }}
-                title={`${b.label}: ${b.sharePercent}%`}
-              />
-            ) : null
-          )}
+      <CardContent className="grid items-center gap-[13px] sm:grid-cols-12">
+        <div className="sm:col-span-5">
+          <SpendingMixDonutChart buckets={buckets} />
         </div>
 
-        <div className="divide-y divide-border">
-          {buckets.map((b) => (
-            <div
-              key={b.id}
-              className="flex items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px]"
-            >
-              <span className="inline-flex items-center gap-[8px] font-medium">
-                <span className={cn("size-[8px] rounded-full", bucketColors[b.id])} />
-                {b.label}
-              </span>
-              <span className="tabular text-muted-foreground">
-                {fmtIDR(b.amount)} · {b.sharePercent}%
-              </span>
-            </div>
-          ))}
+        <div className="space-y-[13px] sm:col-span-7">
+          <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
+            {buckets.map((b) =>
+              b.sharePercent > 0 ? (
+                <div
+                  key={b.id}
+                  className={bucketColors[b.id]}
+                  style={{ width: `${b.sharePercent}%` }}
+                  title={`${b.label}: ${b.sharePercent}%`}
+                />
+              ) : null
+            )}
+          </div>
+
+          <div className="divide-y divide-border">
+            {buckets.map((b) => (
+              <div
+                key={b.id}
+                className="flex items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px]"
+              >
+                <span className="inline-flex items-center gap-[8px] font-medium">
+                  <span className={cn("size-[8px] rounded-full", bucketColors[b.id])} />
+                  {b.label}
+                </span>
+                <span className="tabular text-muted-foreground">
+                  {fmtIDR(b.amount)} · {b.sharePercent}%
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -455,15 +465,29 @@ function MonthVerdictCard({ data }: { data: DashboardResponse }) {
   )
 }
 
-export function ExecutiveSlide({ data }: { data: DashboardResponse }) {
+export function ExecutiveSlide({
+  data,
+  onSelectCategory,
+}: {
+  data: DashboardResponse
+  onSelectCategory?: (categoryKey: string) => void
+}) {
   const mEval = buildMonthlyEvaluation(data)
   const cmp = buildMonthComparison(data)
   const prevShort = cmp.previousMonth ? formatMonthName(cmp.previousMonth).slice(0, 3) : "prev"
   const notes = buildExecutiveNotes(data)
   const wallets = data.wallets.wallets || []
+  const balanceHealth = evaluateBalanceSheetHealth(data)
   const recent6 = [...(data.monthlyBreakdowns || [])]
     .sort((a, b) => a.month.localeCompare(b.month))
     .slice(-6)
+  const monthCats = (data.selectedBreakdown.categories || []).map((c) => ({
+    category: c.category,
+    label: c.categoryLabel || c.category,
+    amount: Number(c.amount || 0),
+    sharePercent: Number(c.sharePercent || 0),
+  }))
+  const topCat = monthCats[0]
 
   return (
     <PageReveal className="space-y-[21px]">
@@ -539,6 +563,57 @@ export function ExecutiveSlide({ data }: { data: DashboardResponse }) {
               activeMonth={data.activeMonth}
             />
             <ChartHealthNote rule={CHART_HEALTH_RULES.spendVsActivity} />
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-[21px] lg:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Balance Sheet (Neraca)</CardTitle>
+            <CardDescription>
+              Assets vs liabilities and balance across every account
+            </CardDescription>
+            <ExpandAction slug="balance-sheet" month={data.activeMonth} tab="0" />
+          </CardHeader>
+          <CardContent className="min-w-0">
+            <BalanceSheetChart
+              wallets={wallets}
+              assets={balanceHealth.assets}
+              liabilities={balanceHealth.liabilities}
+              netWorth={balanceHealth.netWorth}
+            />
+            <ChartHealthNote
+              rule={balanceHealth.rule}
+              status={balanceHealth.status}
+              badge={balanceHealth.badge}
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Spending Breakdown (Donut)</CardTitle>
+            <CardDescription>
+              Where {formatMonthName(data.activeMonth)} spending went by category
+            </CardDescription>
+            <ExpandAction slug="monthly-categories" month={data.activeMonth} tab="0" />
+          </CardHeader>
+          <CardContent className="min-w-0">
+            <CategoryDonutChart
+              items={monthCats}
+              centerLabel={formatMonthName(data.activeMonth).slice(0, 3)}
+              onSelect={onSelectCategory}
+            />
+            <ChartHealthNote
+              rule={CHART_HEALTH_RULES.categoryDonut}
+              status={topCat && topCat.sharePercent > 45 ? "watch" : "healthy"}
+              badge={
+                topCat && topCat.sharePercent > 45
+                  ? `Watch · ${topCat.label} ${topCat.sharePercent}%`
+                  : "Balanced Category Mix"
+              }
+            />
           </CardContent>
         </Card>
       </div>

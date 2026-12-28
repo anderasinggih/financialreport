@@ -17,17 +17,23 @@ import {
 import { PageReveal } from "@/components/MotionPrimitives"
 import {
   AnnualMonthScatterChart,
+  BalanceSheetChart,
   buildDailySeries,
   buildGrowthSeries,
   CashflowGrowthLineChart,
   CategoryBarChart,
+  CategoryDonutChart,
   DailyCumulativeComboChart,
   MonthlyExpenseScatterChart,
   SpendVsCountComboChart,
 } from "@/components/ReportCharts"
 import { ChartHealthNote, MetricCard } from "@/components/ReportSlides"
 import { TransactionDetailDialog } from "@/components/TransactionDetailDialog"
-import { buildCategoryMovers, CHART_HEALTH_RULES } from "@/lib/analysis"
+import {
+  buildCategoryMovers,
+  CHART_HEALTH_RULES,
+  evaluateBalanceSheetHealth,
+} from "@/lib/analysis"
 import { getDashboard, type DashboardResponse, type TransactionItem } from "@/lib/api"
 import { fmtIDR, formatMonthName } from "@/lib/format"
 import { useIsClient } from "@/lib/useClient"
@@ -96,6 +102,12 @@ const CHART_META: Record<
     title: "Category Increases & Savings",
     subtitle: "Compare every spending category against the previous month",
     defaultTab: "1",
+  },
+  "balance-sheet": {
+    eyebrow: "Financial Health",
+    title: "Balance Sheet & Accounts",
+    subtitle: "Compare assets, liabilities, and account balances to check overall stability",
+    defaultTab: "0",
   },
 }
 
@@ -750,6 +762,143 @@ function ExpandedBody({
     )
   }
 
+  if (slug === "balance-sheet") {
+    const wallets = [...(data.wallets?.wallets || [])].sort(
+      (a, b) => Number(b.balance || 0) - Number(a.balance || 0)
+    )
+    const health = evaluateBalanceSheetHealth(data)
+
+    return (
+      <div className="space-y-[21px]">
+        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label="Total Assets"
+            value={fmtIDR(health.assets)}
+            note={`${health.positiveCount} positive accounts`}
+            tone="positive"
+          />
+          <MetricCard
+            label="Total Liabilities"
+            value={fmtIDR(health.liabilities)}
+            note={health.liabilities === 0 ? "No debt recorded" : "Debt & negative balances"}
+            tone={health.liabilities > 0 ? "negative" : undefined}
+          />
+          <MetricCard
+            label="Net Worth"
+            value={fmtIDR(health.netWorth)}
+            note="Assets minus liabilities"
+            tone={health.netWorth >= 0 ? "positive" : "negative"}
+          />
+          <MetricCard
+            label="Account Health"
+            value={health.negativeCount === 0 ? "All Healthy" : `${health.negativeCount} Negative`}
+            note={`${wallets.length} active accounts`}
+            tone={health.negativeCount === 0 ? "positive" : "negative"}
+          />
+        </div>
+
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Balance Sheet (Neraca)</CardTitle>
+            <CardDescription>{subtitle}</CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0">
+            <BalanceSheetChart
+              wallets={wallets}
+              assets={health.assets}
+              liabilities={health.liabilities}
+              netWorth={health.netWorth}
+              height="analyze"
+            />
+            <ChartHealthNote
+              rule={health.rule}
+              status={health.status}
+              badge={health.badge}
+            />
+          </CardContent>
+        </Card>
+
+        <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
+          {wallets.map((w) => {
+            const share =
+              health.assets > 0 && w.balance > 0
+                ? ((w.balance / health.assets) * 100).toFixed(1)
+                : "0.0"
+            return (
+              <div key={w.id} className="flex items-center justify-between gap-[13px] p-[13px]">
+                <div className="min-w-0 space-y-[3px]">
+                  <p className="truncate text-[13px] leading-[21px] font-medium">{w.name}</p>
+                  <p className="text-[13px] leading-[21px] text-muted-foreground">
+                    {w.type} · {w.transactionCount}x · {share}% of assets
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "tabular shrink-0 text-[13px] leading-[21px] font-semibold",
+                    w.balance >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  )}
+                >
+                  {fmtIDR(w.balance)}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Account</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead className="text-right">Transactions</TableHead>
+                <TableHead className="text-right">Asset Share</TableHead>
+                <TableHead className="text-right">Status</TableHead>
+                <TableHead className="text-right">Balance</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {wallets.map((w) => {
+                const share =
+                  health.assets > 0 && w.balance > 0
+                    ? `${((w.balance / health.assets) * 100).toFixed(1)}%`
+                    : "0.0%"
+                return (
+                  <TableRow key={w.id}>
+                    <TableCell className="font-medium">{w.name}</TableCell>
+                    <TableCell className="capitalize text-muted-foreground">{w.type}</TableCell>
+                    <TableCell className="tabular text-right">{w.transactionCount}x</TableCell>
+                    <TableCell className="tabular text-right text-muted-foreground">{share}</TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right font-medium",
+                        w.balance >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      )}
+                    >
+                      {w.balance >= 0 ? "Healthy" : "Negative"}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "tabular text-right font-semibold",
+                        w.balance < 0 && "text-red-600 dark:text-red-400"
+                      )}
+                    >
+                      {fmtIDR(w.balance)}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    )
+  }
+
   // Monthly or Annual category breakdown
   const isAnnual = slug === "top-categories"
   let catRows: {
@@ -827,15 +976,42 @@ function ExpandedBody({
         />
       </div>
 
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle>{isAnnual ? `${data.activeYear} Categories` : `${formatMonthName(data.activeMonth)} Categories`}</CardTitle>
-          <CardDescription>{subtitle}</CardDescription>
-        </CardHeader>
-        <CardContent className="min-w-0">
-          <CategoryBarChart items={catRows} onSelect={onJumpTransactions} />
-        </CardContent>
-      </Card>
+      <div className="grid gap-[21px] lg:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>
+              {isAnnual ? `${data.activeYear} Category Share` : `${formatMonthName(data.activeMonth)} Category Share`}
+            </CardTitle>
+            <CardDescription>Proportion of top spending categories</CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0">
+            <CategoryDonutChart
+              items={catRows}
+              centerLabel={isAnnual ? `${data.activeYear} Spend` : "Month Spend"}
+              onSelect={onJumpTransactions}
+            />
+            <ChartHealthNote
+              rule={CHART_HEALTH_RULES.categoryDonut}
+              status={top && top.sharePercent > 45 ? "watch" : "healthy"}
+              badge={
+                top && top.sharePercent > 45
+                  ? `Watch · ${top.label} is ${top.sharePercent}%`
+                  : "Balanced Category Mix"
+              }
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>{isAnnual ? `${data.activeYear} Categories` : `${formatMonthName(data.activeMonth)} Categories`}</CardTitle>
+            <CardDescription>{subtitle}</CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0">
+            <CategoryBarChart items={catRows} onSelect={onJumpTransactions} />
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="divide-y divide-border rounded-[13px] border bg-card md:hidden">
         {catRows.map((c) => (
