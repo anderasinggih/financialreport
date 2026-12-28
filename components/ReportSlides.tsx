@@ -237,11 +237,6 @@ export function SpendingMixCard({
   subtitle: string
 }) {
   const buckets = buildSpendingMix(categories)
-  const bucketColors: Record<string, string> = {
-    essentials: "bg-foreground/80",
-    food: "bg-emerald-500/80",
-    lifestyle: "bg-blue-500/80",
-  }
 
   return (
     <Card className="min-w-0">
@@ -249,42 +244,8 @@ export function SpendingMixCard({
         <CardTitle>Essentials vs Food vs Lifestyle</CardTitle>
         <CardDescription>{subtitle}</CardDescription>
       </CardHeader>
-      <CardContent className="grid items-center gap-[13px] sm:grid-cols-12">
-        <div className="sm:col-span-5">
-          <SpendingMixDonutChart buckets={buckets} />
-        </div>
-
-        <div className="space-y-[13px] sm:col-span-7">
-          <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
-            {buckets.map((b) =>
-              b.sharePercent > 0 ? (
-                <div
-                  key={b.id}
-                  className={bucketColors[b.id]}
-                  style={{ width: `${b.sharePercent}%` }}
-                  title={`${b.label}: ${b.sharePercent}%`}
-                />
-              ) : null
-            )}
-          </div>
-
-          <div className="divide-y divide-border">
-            {buckets.map((b) => (
-              <div
-                key={b.id}
-                className="flex items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px]"
-              >
-                <span className="inline-flex items-center gap-[8px] font-medium">
-                  <span className={cn("size-[8px] rounded-full", bucketColors[b.id])} />
-                  {b.label}
-                </span>
-                <span className="tabular text-muted-foreground">
-                  {fmtIDR(b.amount)} · {b.sharePercent}%
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+      <CardContent className="min-w-0">
+        <SpendingMixDonutChart buckets={buckets} />
       </CardContent>
     </Card>
   )

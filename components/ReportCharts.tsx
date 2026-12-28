@@ -1,6 +1,6 @@
 "use client"
 
-import { useId } from "react"
+import { useId, useState } from "react"
 import {
   Area,
   Bar,
@@ -17,13 +17,11 @@ import {
   ScatterChart,
   XAxis,
   YAxis,
+  type MouseHandlerDataParam,
 } from "recharts"
 import {
   ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
   ChartTooltip,
-  ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart"
 import { ChartReveal } from "@/components/MotionPrimitives"
@@ -60,8 +58,8 @@ const CATEGORY_CONFIG = {
 function chartBoxProps(height: ChartHeight) {
   if (height === "fill") {
     return {
-      wrapperClass: "h-full w-full min-w-0 min-h-[233px] lg:min-h-[377px]",
-      containerClass: "aspect-auto h-full w-full min-w-0 min-h-[233px] lg:min-h-[377px]",
+      wrapperClass: "h-full w-full min-w-0 min-h-[260px] lg:min-h-[340px]",
+      containerClass: "aspect-auto h-full w-full min-w-0 min-h-[260px] lg:min-h-[340px]",
       style: undefined,
     }
   }
@@ -77,6 +75,33 @@ function chartBoxProps(height: ChartHeight) {
     containerClass: "aspect-auto w-full min-w-0",
     style: { height },
   }
+}
+
+function resolveHoverIndex(state: MouseHandlerDataParam | undefined): number | null {
+  const raw = state?.activeTooltipIndex
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) return raw
+  if (typeof raw === "string") {
+    const parsed = Number.parseInt(raw, 10)
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed
+  }
+  return null
+}
+
+function ChartFocusBar({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mb-[8px] flex min-h-[26px] flex-wrap items-center justify-between gap-x-[13px] gap-y-[3px] text-[13px] leading-[21px]">
+      {children}
+    </div>
+  )
+}
+
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-[6px] text-muted-foreground">
+      <span className="size-[8px] rounded-[2px]" style={{ backgroundColor: color }} />
+      <span>{label}</span>
+    </span>
+  )
 }
 
 export function buildGrowthSeries(months: MonthlyBreakdown[]) {
@@ -112,116 +137,133 @@ export function CashflowGrowthLineChart({
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildGrowthSeries(months)
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
   const strokeW = isFill ? 3 : 2
 
   return (
-    <ChartReveal mode="wipe" className={box.wrapperClass}>
-      <ChartContainer
-        config={GROWTH_CONFIG}
-        className={box.containerClass}
-        style={box.style}
-      >
-        <ComposedChart
-          accessibilityLayer
-          data={series}
-          margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+    <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
+      <ChartFocusBar>
+        {active ? (
+          <>
+            <span className="font-semibold text-foreground">{active.fullName}</span>
+            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+              <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
+                In {fmtIDR(active.income)}
+              </span>
+              <span className="tabular font-medium text-foreground">
+                Out {fmtIDR(active.spending)}
+              </span>
+              <span className="tabular font-medium text-blue-600 dark:text-blue-400">
+                Cumul {fmtIDR(active.cumulativeNet)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
+            <LegendDot color="var(--chart-2)" label="Income" />
+            <LegendDot color="var(--chart-1)" label="Spending" />
+            <LegendDot color="var(--chart-3)" label="Cumulative Net" />
+          </div>
+        )}
+      </ChartFocusBar>
+
+      <ChartReveal mode="wipe" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
+        <ChartContainer
+          config={GROWTH_CONFIG}
+          className={cn(box.containerClass, isFill && "min-h-0")}
+          style={box.style}
         >
-          <defs>
-            <linearGradient id={`fillIncome-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-income)" stopOpacity={0.34} />
-              <stop offset="95%" stopColor="var(--color-income)" stopOpacity={0.02} />
-            </linearGradient>
-            <linearGradient id={`fillSpending-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-spending)" stopOpacity={0.21} />
-              <stop offset="95%" stopColor="var(--color-spending)" stopOpacity={0.02} />
-            </linearGradient>
-            <linearGradient id={`fillCum-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-cumulativeNet)" stopOpacity={0.21} />
-              <stop offset="95%" stopColor="var(--color-cumulativeNet)" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="shortMonth"
-            tickLine={false}
-            tickMargin={8}
-            axisLine={false}
-            tick={{ fontSize: 13 }}
-          />
-          <YAxis
-            yAxisId="left"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(_label, payload) =>
-                  String(payload?.[0]?.payload?.fullName || "")
-                }
-                formatter={(value, name) => (
-                  <div className="flex w-full items-center justify-between gap-[13px]">
-                    <span className="text-muted-foreground">
-                      {GROWTH_CONFIG[name as keyof typeof GROWTH_CONFIG]?.label || String(name)}
-                    </span>
-                    <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
-                  </div>
-                )}
-              />
-            }
-          />
-          <ChartLegend content={<ChartLegendContent />} />
-          <Area
-            yAxisId="left"
-            type="natural"
-            dataKey="income"
-            fill={`url(#fillIncome-${uid})`}
-            stroke="var(--color-income)"
-            strokeWidth={strokeW}
-            dot={false}
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-          <Area
-            yAxisId="left"
-            type="natural"
-            dataKey="spending"
-            fill={`url(#fillSpending-${uid})`}
-            stroke="var(--color-spending)"
-            strokeWidth={strokeW}
-            dot={false}
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-          <Area
-            yAxisId="right"
-            type="natural"
-            dataKey="cumulativeNet"
-            fill={`url(#fillCum-${uid})`}
-            stroke="var(--color-cumulativeNet)"
-            strokeWidth={strokeW}
-            strokeDasharray="5 3"
-            dot={false}
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ChartContainer>
-    </ChartReveal>
+          <ComposedChart
+            accessibilityLayer
+            data={series}
+            margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
+            onMouseLeave={() => setHoveredIdx(null)}
+          >
+            <defs>
+              <linearGradient id={`fillIncome-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-income)" stopOpacity={0.34} />
+                <stop offset="95%" stopColor="var(--color-income)" stopOpacity={0.02} />
+              </linearGradient>
+              <linearGradient id={`fillSpending-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-spending)" stopOpacity={0.21} />
+                <stop offset="95%" stopColor="var(--color-spending)" stopOpacity={0.02} />
+              </linearGradient>
+              <linearGradient id={`fillCum-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-cumulativeNet)" stopOpacity={0.21} />
+                <stop offset="95%" stopColor="var(--color-cumulativeNet)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="shortMonth"
+              tickLine={false}
+              tickMargin={8}
+              axisLine={false}
+              tick={{ fontSize: 13 }}
+            />
+            <YAxis
+              yAxisId="left"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <ChartTooltip
+              cursor={{ stroke: "var(--border)", strokeDasharray: "3 3" }}
+              content={() => null}
+            />
+            <Area
+              yAxisId="left"
+              type="natural"
+              dataKey="income"
+              fill={`url(#fillIncome-${uid})`}
+              stroke="var(--color-income)"
+              strokeWidth={strokeW}
+              dot={false}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            />
+            <Area
+              yAxisId="left"
+              type="natural"
+              dataKey="spending"
+              fill={`url(#fillSpending-${uid})`}
+              stroke="var(--color-spending)"
+              strokeWidth={strokeW}
+              dot={false}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            />
+            <Area
+              yAxisId="right"
+              type="natural"
+              dataKey="cumulativeNet"
+              fill={`url(#fillCum-${uid})`}
+              stroke="var(--color-cumulativeNet)"
+              strokeWidth={strokeW}
+              strokeDasharray="5 3"
+              dot={false}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ChartContainer>
+      </ChartReveal>
+    </div>
   )
 }
 
@@ -238,107 +280,121 @@ export function SpendVsCountComboChart({
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildGrowthSeries(months)
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
   const isFill = height === "fill"
   const strokeW = isFill ? 3 : 2
 
   return (
-    <ChartReveal mode="wipe" className={box.wrapperClass}>
-      <ChartContainer
-        config={COMBO_MONTH_CONFIG}
-        className={box.containerClass}
-        style={box.style}
-      >
-        <ComposedChart
-          accessibilityLayer
-          data={series}
-          margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+    <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
+      <ChartFocusBar>
+        {active ? (
+          <>
+            <span className="font-semibold text-foreground">{active.fullName}</span>
+            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+              <span className="tabular font-medium text-foreground">
+                Spent {fmtIDR(active.spending)}
+              </span>
+              <span className="tabular font-medium text-blue-600 dark:text-blue-400">
+                {active.txCount}x · Avg {fmtIDR(active.avgTicket)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
+            <LegendDot color="var(--chart-5)" label="Spending" />
+            <LegendDot color="var(--chart-3)" label="Transactions" />
+          </div>
+        )}
+      </ChartFocusBar>
+
+      <ChartReveal mode="wipe" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
+        <ChartContainer
+          config={COMBO_MONTH_CONFIG}
+          className={cn(box.containerClass, isFill && "min-h-0")}
+          style={box.style}
         >
-          <defs>
-            <linearGradient id={`fillCount-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-txCount)" stopOpacity={0.21} />
-              <stop offset="95%" stopColor="var(--color-txCount)" stopOpacity={0.0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="shortMonth"
-            tickLine={false}
-            tickMargin={8}
-            axisLine={false}
-            tick={{ fontSize: 13 }}
-          />
-          <YAxis
-            yAxisId="left"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            tickLine={false}
-            axisLine={false}
-            width={34}
-            tick={{ fontSize: 13 }}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(_label, payload) =>
-                  String(payload?.[0]?.payload?.fullName || "")
-                }
-                formatter={(value, name) => (
-                  <div className="flex w-full items-center justify-between gap-[13px]">
-                    <span className="text-muted-foreground">
-                      {name === "txCount" ? "Transactions" : "Spending"}
-                    </span>
-                    <span className="tabular font-semibold">
-                      {name === "txCount" ? `${Number(value)}x` : fmtIDR(Number(value))}
-                    </span>
-                  </div>
-                )}
-              />
-            }
-          />
-          <ChartLegend content={<ChartLegendContent />} />
-          <Bar
-            yAxisId="left"
-            dataKey="spending"
-            fill="var(--color-spending)"
-            radius={[5, 5, 0, 0]}
-            barSize={height === "fill" ? 34 : 21}
-            minPointSize={5}
-            isAnimationActive={false}
+          <ComposedChart
+            accessibilityLayer
+            data={series}
+            margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
+            onMouseLeave={() => setHoveredIdx(null)}
           >
-            {series.map((entry) => (
-              <Cell
-                key={entry.month}
-                fill={
-                  entry.month === activeMonth ? "var(--chart-1)" : "var(--chart-5)"
-                }
-                fillOpacity={entry.month === activeMonth ? 0.85 : 0.34}
-                className={onSelectMonth ? "cursor-pointer" : undefined}
-                onClick={onSelectMonth ? () => onSelectMonth(entry.month) : undefined}
-              />
-            ))}
-          </Bar>
-          <Area
-            yAxisId="right"
-            type="natural"
-            dataKey="txCount"
-            fill={`url(#fillCount-${uid})`}
-            stroke="var(--color-txCount)"
-            strokeWidth={strokeW}
-            dot={false}
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ChartContainer>
-    </ChartReveal>
+            <defs>
+              <linearGradient id={`fillCount-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-txCount)" stopOpacity={0.21} />
+                <stop offset="95%" stopColor="var(--color-txCount)" stopOpacity={0.0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="shortMonth"
+              tickLine={false}
+              tickMargin={8}
+              axisLine={false}
+              tick={{ fontSize: 13 }}
+            />
+            <YAxis
+              yAxisId="left"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tickLine={false}
+              axisLine={false}
+              width={34}
+              tick={{ fontSize: 13 }}
+            />
+            <ChartTooltip cursor={false} content={() => null} />
+            <Bar
+              yAxisId="left"
+              dataKey="spending"
+              fill="var(--color-spending)"
+              radius={[5, 5, 0, 0]}
+              barSize={isFill ? 34 : 21}
+              minPointSize={5}
+              isAnimationActive={false}
+            >
+              {series.map((entry, idx) => {
+                const isSelected = entry.month === activeMonth
+                const isDimmed = hoveredIdx !== null && hoveredIdx !== idx
+                return (
+                  <Cell
+                    key={entry.month}
+                    fill={
+                      hoveredIdx === idx || isSelected ? "var(--chart-1)" : "var(--chart-5)"
+                    }
+                    fillOpacity={
+                      isDimmed ? 0.16 : hoveredIdx === idx ? 0.95 : isSelected ? 0.85 : 0.38
+                    }
+                    className={onSelectMonth ? "cursor-pointer" : undefined}
+                    onClick={onSelectMonth ? () => onSelectMonth(entry.month) : undefined}
+                  />
+                )
+              })}
+            </Bar>
+            <Area
+              yAxisId="right"
+              type="natural"
+              dataKey="txCount"
+              fill={`url(#fillCount-${uid})`}
+              stroke="var(--color-txCount)"
+              strokeWidth={strokeW}
+              dot={false}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ChartContainer>
+      </ChartReveal>
+    </div>
   )
 }
 
@@ -383,7 +439,10 @@ export function DailyCumulativeComboChart({
 }) {
   const uid = useId().replace(/:/g, "")
   const series = buildDailySeries(transactions)
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const active = hoveredIdx !== null ? series[hoveredIdx] : null
   const box = chartBoxProps(height)
+  const isFill = height === "fill"
 
   if (series.length === 0) {
     return (
@@ -394,89 +453,108 @@ export function DailyCumulativeComboChart({
   }
 
   return (
-    <ChartReveal mode="wipe" className={box.wrapperClass}>
-      <ChartContainer
-        config={DAILY_COMBO_CONFIG}
-        className={box.containerClass}
-        style={box.style}
-      >
-        <ComposedChart
-          accessibilityLayer
-          data={series}
-          margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+    <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
+      <ChartFocusBar>
+        {active ? (
+          <>
+            <span className="font-semibold text-foreground">
+              Day {active.day} ({active.date})
+            </span>
+            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+              <span className="tabular font-medium text-foreground">
+                Daily {fmtIDR(active.dailySpend)} ({active.count}x)
+              </span>
+              <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
+                Cumul {fmtIDR(active.cumulativeSpend)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[3px]">
+            <LegendDot color="var(--chart-5)" label="Daily Spend" />
+            <LegendDot color="var(--chart-2)" label="Cumulative" />
+          </div>
+        )}
+      </ChartFocusBar>
+
+      <ChartReveal mode="wipe" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
+        <ChartContainer
+          config={DAILY_COMBO_CONFIG}
+          className={cn(box.containerClass, isFill && "min-h-0")}
+          style={box.style}
         >
-          <defs>
-            <linearGradient id={`fillDailyCum-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-cumulativeSpend)" stopOpacity={0.34} />
-              <stop offset="95%" stopColor="var(--color-cumulativeSpend)" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="day"
-            tickLine={false}
-            tickMargin={8}
-            axisLine={false}
-            tick={{ fontSize: 13 }}
-          />
-          <YAxis
-            yAxisId="left"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(_label, payload) =>
-                  `Day ${payload?.[0]?.payload?.day || ""}`
-                }
-                formatter={(value, name) => (
-                  <div className="flex w-full items-center justify-between gap-[13px]">
-                    <span className="text-muted-foreground">
-                      {name === "cumulativeSpend" ? "Cumulative" : "Daily Spend"}
-                    </span>
-                    <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
-                  </div>
-                )}
-              />
-            }
-          />
-          <ChartLegend content={<ChartLegendContent />} />
-          <Bar
-            yAxisId="left"
-            dataKey="dailySpend"
-            fill="var(--color-dailySpend)"
-            fillOpacity={0.34}
-            radius={[3, 3, 0, 0]}
-            barSize={height === "fill" ? 13 : 8}
-            isAnimationActive={false}
-          />
-          <Area
-            yAxisId="right"
-            type="natural"
-            dataKey="cumulativeSpend"
-            fill={`url(#fillDailyCum-${uid})`}
-            stroke="var(--color-cumulativeSpend)"
-            strokeWidth={2}
-            dot={false}
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ChartContainer>
-    </ChartReveal>
+          <ComposedChart
+            accessibilityLayer
+            data={series}
+            margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
+            onMouseLeave={() => setHoveredIdx(null)}
+          >
+            <defs>
+              <linearGradient id={`fillDailyCum-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-cumulativeSpend)" stopOpacity={0.34} />
+                <stop offset="95%" stopColor="var(--color-cumulativeSpend)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="day"
+              tickLine={false}
+              tickMargin={8}
+              axisLine={false}
+              tick={{ fontSize: 13 }}
+            />
+            <YAxis
+              yAxisId="left"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <ChartTooltip cursor={false} content={() => null} />
+            <Bar
+              yAxisId="left"
+              dataKey="dailySpend"
+              fill="var(--color-dailySpend)"
+              radius={[3, 3, 0, 0]}
+              barSize={isFill ? 13 : 8}
+              isAnimationActive={false}
+            >
+              {series.map((entry, idx) => (
+                <Cell
+                  key={entry.day}
+                  fill={hoveredIdx === idx ? "var(--chart-1)" : "var(--chart-5)"}
+                  fillOpacity={
+                    hoveredIdx === null ? 0.38 : hoveredIdx === idx ? 0.92 : 0.14
+                  }
+                />
+              ))}
+            </Bar>
+            <Area
+              yAxisId="right"
+              type="natural"
+              dataKey="cumulativeSpend"
+              fill={`url(#fillDailyCum-${uid})`}
+              stroke="var(--color-cumulativeSpend)"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ChartContainer>
+      </ChartReveal>
+    </div>
   )
 }
 
@@ -487,7 +565,9 @@ export function MonthlyExpenseScatterChart({
   transactions: TransactionItem[]
   height?: ChartHeight
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
   const box = chartBoxProps(height)
+  const isFill = height === "fill"
   const points = transactions
     .filter((t) => t.type === "expense" && !t.excludedFromReports)
     .map((t) => ({
@@ -506,64 +586,79 @@ export function MonthlyExpenseScatterChart({
     )
   }
 
+  const active = hoveredIdx !== null ? points[hoveredIdx] : null
+
   return (
-    <ChartReveal mode="bloom" className={box.wrapperClass}>
-      <ChartContainer
-        config={SCATTER_CONFIG}
-        className={box.containerClass}
-        style={box.style}
-      >
-        <ScatterChart accessibilityLayer margin={{ top: 8, right: 13, left: 0, bottom: 0 }}>
-          <CartesianGrid />
-          <XAxis
-            dataKey="day"
-            type="number"
-            name="Day"
-            domain={[1, 31]}
-            tickLine={false}
-            axisLine={false}
-            tick={{ fontSize: 13 }}
-          />
-          <YAxis
-            dataKey="amount"
-            type="number"
-            name="Amount"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <ChartTooltip
-            cursor={{ strokeDasharray: "3 3" }}
-            content={
-              <ChartTooltipContent
-                hideLabel
-                formatter={(_value, _name, item) => {
-                  const p = item.payload as (typeof points)[number] | undefined
-                  if (!p) return null
-                  return (
-                    <div className="space-y-[3px]">
-                      <p className="font-semibold text-foreground">{p.description}</p>
-                      <p className="tabular text-muted-foreground">
-                        {p.date} · {p.categoryLabel}
-                      </p>
-                      <p className="tabular font-semibold">{fmtIDR(p.amount)}</p>
-                    </div>
-                  )
-                }}
-              />
-            }
-          />
-          <Scatter
-            name="Expenses"
-            data={points}
-            fill="var(--color-amount)"
-            isAnimationActive={false}
-          />
-        </ScatterChart>
-      </ChartContainer>
-    </ChartReveal>
+    <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
+      <ChartFocusBar>
+        {active ? (
+          <>
+            <span className="truncate font-semibold text-foreground">{active.description}</span>
+            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+              <span className="tabular text-muted-foreground">
+                {active.date} · {active.categoryLabel}
+              </span>
+              <span className="tabular font-semibold text-red-600 dark:text-red-400">
+                -{fmtIDR(active.amount)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <LegendDot color="var(--chart-3)" label={`Expenses plotted (${points.length})`} />
+        )}
+      </ChartFocusBar>
+
+      <ChartReveal mode="bloom" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
+        <ChartContainer
+          config={SCATTER_CONFIG}
+          className={cn(box.containerClass, isFill && "min-h-0")}
+          style={box.style}
+        >
+          <ScatterChart
+            accessibilityLayer
+            margin={{ top: 8, right: 13, left: 0, bottom: 0 }}
+            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
+            onMouseLeave={() => setHoveredIdx(null)}
+          >
+            <CartesianGrid />
+            <XAxis
+              dataKey="day"
+              type="number"
+              name="Day"
+              domain={[1, 31]}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 13 }}
+            />
+            <YAxis
+              dataKey="amount"
+              type="number"
+              name="Amount"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <ChartTooltip cursor={{ strokeDasharray: "3 3" }} content={() => null} />
+            <Scatter
+              name="Expenses"
+              data={points}
+              fill="var(--color-amount)"
+              isAnimationActive={false}
+            >
+              {points.map((p, idx) => (
+                <Cell
+                  key={`${p.date}-${idx}`}
+                  fill={hoveredIdx === idx ? "var(--chart-1)" : "var(--color-amount)"}
+                  fillOpacity={hoveredIdx === null ? 0.85 : hoveredIdx === idx ? 1 : 0.16}
+                />
+              ))}
+            </Scatter>
+          </ScatterChart>
+        </ChartContainer>
+      </ChartReveal>
+    </div>
   )
 }
 
@@ -575,67 +670,82 @@ export function AnnualMonthScatterChart({
   height?: ChartHeight
 }) {
   const points = buildGrowthSeries(months)
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  const active = hoveredIdx !== null ? points[hoveredIdx] : null
   const box = chartBoxProps(height)
+  const isFill = height === "fill"
 
   return (
-    <ChartReveal mode="bloom" className={box.wrapperClass}>
-      <ChartContainer
-        config={SCATTER_CONFIG}
-        className={box.containerClass}
-        style={box.style}
-      >
-        <ScatterChart accessibilityLayer margin={{ top: 8, right: 13, left: 0, bottom: 0 }}>
-          <CartesianGrid />
-          <XAxis
-            dataKey="txCount"
-            type="number"
-            name="Transactions"
-            tickLine={false}
-            axisLine={false}
-            tick={{ fontSize: 13 }}
-          />
-          <YAxis
-            dataKey="spending"
-            type="number"
-            name="Spending"
-            tickLine={false}
-            axisLine={false}
-            width={55}
-            tick={{ fontSize: 13 }}
-            tickFormatter={(v) => fmtCompact(Number(v))}
-          />
-          <ChartTooltip
-            cursor={{ strokeDasharray: "3 3" }}
-            content={
-              <ChartTooltipContent
-                hideLabel
-                formatter={(_value, _name, item) => {
-                  const p = item.payload as (typeof points)[number] | undefined
-                  if (!p) return null
-                  return (
-                    <div className="space-y-[3px]">
-                      <p className="font-semibold text-foreground">{p.fullName}</p>
-                      <p className="tabular text-muted-foreground">
-                        {p.txCount} expenses · Spend {fmtIDR(p.spending)}
-                      </p>
-                      <p className="tabular text-muted-foreground">
-                        Income {fmtIDR(p.income)}
-                      </p>
-                    </div>
-                  )
-                }}
-              />
-            }
-          />
-          <Scatter
-            name="Months"
-            data={points}
-            fill="var(--color-amount)"
-            isAnimationActive={false}
-          />
-        </ScatterChart>
-      </ChartContainer>
-    </ChartReveal>
+    <div className={cn("flex min-w-0 flex-col", isFill && "h-full min-h-0")}>
+      <ChartFocusBar>
+        {active ? (
+          <>
+            <span className="font-semibold text-foreground">{active.fullName}</span>
+            <div className="flex flex-wrap items-center gap-x-[13px] gap-y-[2px]">
+              <span className="tabular text-muted-foreground">{active.txCount}x</span>
+              <span className="tabular font-medium text-foreground">
+                Spend {fmtIDR(active.spending)}
+              </span>
+              <span className="tabular font-medium text-emerald-600 dark:text-emerald-400">
+                In {fmtIDR(active.income)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <LegendDot color="var(--chart-3)" label="Monthly Count vs Spend" />
+        )}
+      </ChartFocusBar>
+
+      <ChartReveal mode="bloom" className={cn(box.wrapperClass, isFill && "min-h-0 flex-1")}>
+        <ChartContainer
+          config={SCATTER_CONFIG}
+          className={cn(box.containerClass, isFill && "min-h-0")}
+          style={box.style}
+        >
+          <ScatterChart
+            accessibilityLayer
+            margin={{ top: 8, right: 13, left: 0, bottom: 0 }}
+            onMouseMove={(state) => setHoveredIdx(resolveHoverIndex(state))}
+            onMouseLeave={() => setHoveredIdx(null)}
+          >
+            <CartesianGrid />
+            <XAxis
+              dataKey="txCount"
+              type="number"
+              name="Transactions"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 13 }}
+            />
+            <YAxis
+              dataKey="spending"
+              type="number"
+              name="Spending"
+              tickLine={false}
+              axisLine={false}
+              width={55}
+              tick={{ fontSize: 13 }}
+              tickFormatter={(v) => fmtCompact(Number(v))}
+            />
+            <ChartTooltip cursor={{ strokeDasharray: "3 3" }} content={() => null} />
+            <Scatter
+              name="Months"
+              data={points}
+              fill="var(--color-amount)"
+              isAnimationActive={false}
+            >
+              {points.map((p, idx) => (
+                <Cell
+                  key={p.month}
+                  fill={hoveredIdx === idx ? "var(--chart-1)" : "var(--color-amount)"}
+                  fillOpacity={hoveredIdx === null ? 0.85 : hoveredIdx === idx ? 1 : 0.16}
+                />
+              ))}
+            </Scatter>
+          </ScatterChart>
+        </ChartContainer>
+      </ChartReveal>
+    </div>
   )
 }
 
@@ -648,6 +758,8 @@ export function CategoryBarChart({
   onSelect?: (categoryKey: string) => void
   fill?: boolean
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+
   if (items.length === 0) {
     return (
       <p className="py-[55px] text-center text-[13px] leading-[21px] text-muted-foreground">
@@ -662,82 +774,88 @@ export function CategoryBarChart({
     ...it,
     inlineLabel: `${fmtCompact(it.amount)} · ${it.sharePercent}%`,
   }))
+  const active = hoveredIdx !== null ? enriched[hoveredIdx] : null
 
   return (
-    <ChartReveal
-      mode="wipe"
-      className={cn("w-full", fill && "h-full min-h-[233px] lg:min-h-[377px]")}
-    >
-      <ChartContainer
-        config={CATEGORY_CONFIG}
-        className={cn("aspect-auto w-full", fill && "h-full min-h-[233px] lg:min-h-[377px]")}
-        style={fill ? undefined : { height: fixedHeight }}
+    <div className={cn("flex min-w-0 flex-col", fill && "h-full min-h-0")}>
+      <ChartFocusBar>
+        {active ? (
+          <>
+            <span className="truncate font-semibold text-foreground">{active.label}</span>
+            <span className="tabular font-semibold text-foreground">
+              {fmtIDR(active.amount)} · {active.sharePercent}%
+            </span>
+          </>
+        ) : (
+          <LegendDot color="var(--chart-1)" label="Hover a bar to inspect" />
+        )}
+      </ChartFocusBar>
+
+      <ChartReveal
+        mode="wipe"
+        className={cn("w-full min-w-0", fill && "min-h-[233px] flex-1 lg:min-h-[340px]")}
       >
-        <BarChart
-          accessibilityLayer
-          data={enriched}
-          layout="vertical"
-          barCategoryGap={fill ? "18%" : "22%"}
-          margin={
-            fill
-              ? { left: 5, right: 89, top: 8, bottom: 8 }
-              : { left: 5, right: 8, top: 5, bottom: 5 }
-          }
+        <ChartContainer
+          config={CATEGORY_CONFIG}
+          className={cn("aspect-auto w-full min-w-0", fill && "h-full min-h-[233px] lg:min-h-[340px]")}
+          style={fill ? undefined : { height: fixedHeight }}
         >
-          <CartesianGrid horizontal={false} />
-          <YAxis
-            dataKey="label"
-            type="category"
-            tickLine={false}
-            tickMargin={5}
-            axisLine={false}
-            width={144}
-            tick={{ fontSize: 13 }}
-          />
-          <XAxis type="number" hide />
-          <ChartTooltip
-            cursor={false}
-            content={
-              <ChartTooltipContent
-                formatter={(value, _name, item) => (
-                  <div className="flex w-full items-center justify-between gap-[13px]">
-                    <span className="text-muted-foreground">
-                      {item.payload?.sharePercent}% share
-                    </span>
-                    <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
-                  </div>
-                )}
-              />
+          <BarChart
+            accessibilityLayer
+            data={enriched}
+            layout="vertical"
+            barCategoryGap={fill ? "18%" : "22%"}
+            margin={
+              fill
+                ? { left: 5, right: 89, top: 8, bottom: 8 }
+                : { left: 5, right: 8, top: 5, bottom: 5 }
             }
-          />
-          <Bar
-            dataKey="amount"
-            fill="var(--color-amount)"
-            radius={fill ? [0, 8, 8, 0] : 5}
-            barSize={barThickness}
-            background={fill ? { fill: "var(--muted)", radius: 8 } : undefined}
-            isAnimationActive={false}
+            onMouseLeave={() => setHoveredIdx(null)}
           >
-            {enriched.map((item) => (
-              <Cell
-                key={item.category}
-                fill="var(--color-amount)"
-                className={onSelect ? "cursor-pointer" : undefined}
-                onClick={onSelect ? () => onSelect(item.category) : undefined}
-              />
-            ))}
-            {fill && (
-              <LabelList
-                dataKey="inlineLabel"
-                position="right"
-                offset={8}
-                className="fill-muted-foreground text-[13px] font-medium"
-              />
-            )}
-          </Bar>
-        </BarChart>
-      </ChartContainer>
-    </ChartReveal>
+            <CartesianGrid horizontal={false} />
+            <YAxis
+              dataKey="label"
+              type="category"
+              tickLine={false}
+              tickMargin={5}
+              axisLine={false}
+              width={136}
+              tick={{ fontSize: 13 }}
+            />
+            <XAxis type="number" hide />
+            <ChartTooltip cursor={false} content={() => null} />
+            <Bar
+              dataKey="amount"
+              fill="var(--color-amount)"
+              radius={fill ? [0, 8, 8, 0] : 5}
+              barSize={barThickness}
+              background={fill ? { fill: "var(--muted)", radius: 8 } : undefined}
+              isAnimationActive={false}
+              onMouseEnter={(_d, idx) => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+            >
+              {enriched.map((item, idx) => (
+                <Cell
+                  key={item.category}
+                  fill="var(--color-amount)"
+                  fillOpacity={hoveredIdx === null || hoveredIdx === idx ? 1 : 0.2}
+                  className={onSelect ? "cursor-pointer" : undefined}
+                  onClick={onSelect ? () => onSelect(item.category) : undefined}
+                />
+              ))}
+              {fill && (
+                <LabelList
+                  dataKey="inlineLabel"
+                  position="right"
+                  offset={8}
+                  className="fill-muted-foreground text-[13px] font-medium"
+                />
+              )}
+            </Bar>
+          </BarChart>
+        </ChartContainer>
+      </ChartReveal>
+    </div>
   )
 }
 
@@ -772,6 +890,7 @@ export function CategoryDonutChart({
   height?: ChartHeight
   onSelect?: (category: string) => void
 }) {
+  const [hoverSource, setHoverSource] = useState<{ idx: number; from: "pie" | "list" } | null>(null)
   const nonZero = items.filter((it) => Number(it.amount) > 0)
   if (nonZero.length === 0) {
     return (
@@ -804,6 +923,8 @@ export function CategoryDonutChart({
     fill: DONUT_PALETTE[idx % DONUT_PALETTE.length],
   }))
 
+  const activeIdx = hoverSource?.idx ?? null
+  const activeSlice = activeIdx !== null ? data[activeIdx] : null
   const box = chartBoxProps(height)
   const fill = height === "fill"
 
@@ -818,22 +939,6 @@ export function CategoryDonutChart({
         <ChartReveal mode="bloom" className={box.wrapperClass}>
           <ChartContainer config={DONUT_CONFIG} className={box.containerClass} style={box.style}>
             <PieChart>
-              <ChartTooltip
-                cursor={false}
-                content={
-                  <ChartTooltipContent
-                    hideLabel
-                    formatter={(value, _name, item) => (
-                      <div className="flex w-full items-center justify-between gap-[13px]">
-                        <span className="text-muted-foreground">
-                          {item.payload?.label} ({item.payload?.sharePercent}%)
-                        </span>
-                        <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
-                      </div>
-                    )}
-                  />
-                }
-              />
               <Pie
                 data={data}
                 dataKey="amount"
@@ -844,14 +949,18 @@ export function CategoryDonutChart({
                 stroke="var(--card)"
                 paddingAngle={2}
                 isAnimationActive={false}
+                onMouseEnter={(_d, idx) => setHoverSource({ idx, from: "pie" })}
+                onMouseLeave={() => setHoverSource(null)}
               >
-                {data.map((entry) => (
+                {data.map((entry, idx) => (
                   <Cell
                     key={entry.category}
                     fill={entry.fill}
-                    className={
-                      onSelect && entry.category !== "__other__" ? "cursor-pointer" : undefined
-                    }
+                    fillOpacity={activeIdx === null || activeIdx === idx ? 1 : 0.2}
+                    className={cn(
+                      "transition-opacity duration-150",
+                      onSelect && entry.category !== "__other__" && "cursor-pointer"
+                    )}
                     onClick={
                       onSelect && entry.category !== "__other__"
                         ? () => onSelect(entry.category)
@@ -877,7 +986,7 @@ export function CategoryDonutChart({
                               fill ? "text-[24px]" : "text-[16px]"
                             )}
                           >
-                            {fmtCompact(total)}
+                            {fmtCompact(activeSlice ? activeSlice.amount : total)}
                           </tspan>
                           <tspan
                             x={viewBox.cx}
@@ -887,7 +996,7 @@ export function CategoryDonutChart({
                               fill ? "text-[13px]" : "text-[12px]"
                             )}
                           >
-                            {centerLabel}
+                            {activeSlice ? `${activeSlice.sharePercent}%` : centerLabel}
                           </tspan>
                         </text>
                       )
@@ -901,31 +1010,79 @@ export function CategoryDonutChart({
         </ChartReveal>
       </div>
 
-      <div className="divide-y divide-border sm:col-span-6">
-        {data.map((slice) => (
-          <button
-            key={slice.category}
-            type="button"
-            disabled={!onSelect || slice.category === "__other__"}
-            onClick={
-              onSelect && slice.category !== "__other__"
-                ? () => onSelect(slice.category)
-                : undefined
-            }
-            className="flex w-full items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] disabled:cursor-default"
-          >
-            <span className="flex min-w-0 items-center gap-[8px]">
+      {/* Side Inspector / Breakdown List */}
+      <div className="flex min-h-[190px] flex-col justify-center sm:col-span-6">
+        {hoverSource?.from === "pie" && activeSlice ? (
+          <div className="space-y-[13px] rounded-[13px] border bg-muted/30 p-[13px]">
+            <div className="flex items-center gap-[8px]">
               <span
-                className="size-[8px] shrink-0 rounded-full"
-                style={{ backgroundColor: slice.fill }}
+                className="size-[10px] shrink-0 rounded-full"
+                style={{ backgroundColor: activeSlice.fill }}
               />
-              <span className="truncate font-medium">{slice.label}</span>
-            </span>
-            <span className="tabular shrink-0 text-muted-foreground">
-              {fmtCompact(slice.amount)} · {slice.sharePercent}%
-            </span>
-          </button>
-        ))}
+              <span className="text-[13px] leading-[21px] font-semibold">
+                {activeSlice.label}
+              </span>
+            </div>
+            <div className="space-y-[3px]">
+              <p className="tabular text-[21px] leading-[29px] font-bold">
+                {fmtIDR(activeSlice.amount)}
+              </p>
+              <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                {activeSlice.sharePercent}% of total {centerLabel.toLowerCase()}
+              </p>
+            </div>
+            <div className="h-[5px] w-full overflow-hidden rounded-[5px] bg-muted">
+              <div
+                className="h-full rounded-[5px]"
+                style={{
+                  width: `${Math.min(100, Math.max(4, activeSlice.sharePercent))}%`,
+                  backgroundColor: activeSlice.fill,
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div
+            className="divide-y divide-border"
+            onMouseLeave={() => setHoverSource(null)}
+          >
+            {data.map((slice, idx) => {
+              const isFocused = activeIdx === idx
+              const isDimmed = activeIdx !== null && activeIdx !== idx
+              return (
+                <button
+                  key={slice.category}
+                  type="button"
+                  disabled={!onSelect || slice.category === "__other__"}
+                  onMouseEnter={() => setHoverSource({ idx, from: "list" })}
+                  onClick={
+                    onSelect && slice.category !== "__other__"
+                      ? () => onSelect(slice.category)
+                      : undefined
+                  }
+                  className={cn(
+                    "flex w-full items-center justify-between gap-[8px] py-[7px] text-left text-[13px] leading-[21px] transition-opacity duration-150 disabled:cursor-default",
+                    isDimmed && "opacity-20"
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-[8px]">
+                    <span
+                      className="size-[8px] shrink-0 rounded-full"
+                      style={{ backgroundColor: slice.fill }}
+                    />
+                    <span className={cn("truncate font-medium", isFocused && "font-semibold")}>
+                      {slice.label}
+                    </span>
+                  </span>
+                  <span className="tabular shrink-0 text-muted-foreground">
+                    {isFocused ? fmtIDR(slice.amount) : fmtCompact(slice.amount)} ·{" "}
+                    {slice.sharePercent}%
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -945,10 +1102,16 @@ const MIX_COLORS: Record<string, string> = {
 }
 
 export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) {
+  const [hoverSource, setHoverSource] = useState<{ idx: number; from: "pie" | "list" } | null>(null)
   const total = buckets.reduce((acc, b) => acc + Number(b.amount || 0), 0)
-  const nonZero = buckets.filter((b) => b.amount > 0)
+  const data = buckets
+    .filter((b) => b.amount > 0)
+    .map((b) => ({
+      ...b,
+      fill: MIX_COLORS[b.id] || "var(--chart-5)",
+    }))
 
-  if (nonZero.length === 0) {
+  if (data.length === 0) {
     return (
       <p className="py-[21px] text-center text-[13px] leading-[21px] text-muted-foreground">
         No spending breakdown yet.
@@ -956,79 +1119,149 @@ export function SpendingMixDonutChart({ buckets }: { buckets: MixSliceItem[] }) 
     )
   }
 
-  const data = nonZero.map((b) => ({
-    ...b,
-    fill: MIX_COLORS[b.id] || "var(--chart-5)",
-  }))
+  const activeIdx = hoverSource?.idx ?? null
+  const activeSlice = activeIdx !== null ? data[activeIdx] : null
 
   return (
-    <ChartReveal mode="bloom" className="h-[195px] w-full min-w-0">
-      <ChartContainer config={DONUT_CONFIG} className="aspect-auto h-full w-full min-w-0">
-        <PieChart>
-          <ChartTooltip
-            cursor={false}
-            content={
-              <ChartTooltipContent
-                hideLabel
-                formatter={(value, _name, item) => (
-                  <div className="flex w-full items-center justify-between gap-[13px]">
-                    <span className="text-muted-foreground">
-                      {item.payload?.label} ({item.payload?.sharePercent}%)
-                    </span>
-                    <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
-                  </div>
-                )}
+    <div className="grid items-center gap-[13px] sm:grid-cols-12">
+      <div className="sm:col-span-5">
+        <ChartReveal mode="bloom" className="h-[195px] w-full min-w-0">
+          <ChartContainer config={DONUT_CONFIG} className="aspect-auto h-full w-full min-w-0">
+            <PieChart>
+              <Pie
+                data={data}
+                dataKey="amount"
+                nameKey="label"
+                innerRadius="56%"
+                outerRadius="86%"
+                strokeWidth={2}
+                stroke="var(--card)"
+                paddingAngle={2}
+                isAnimationActive={false}
+                onMouseEnter={(_d, idx) => setHoverSource({ idx, from: "pie" })}
+                onMouseLeave={() => setHoverSource(null)}
+              >
+                {data.map((entry, idx) => (
+                  <Cell
+                    key={entry.id}
+                    fill={entry.fill}
+                    fillOpacity={activeIdx === null || activeIdx === idx ? 1 : 0.2}
+                    className="transition-opacity duration-150"
+                  />
+                ))}
+                <Label
+                  content={({ viewBox }) => {
+                    if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+                      return (
+                        <text
+                          x={viewBox.cx}
+                          y={viewBox.cy}
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                        >
+                          <tspan
+                            x={viewBox.cx}
+                            y={(viewBox.cy || 0) - 6}
+                            className="fill-foreground text-[15px] font-bold"
+                          >
+                            {fmtCompact(activeSlice ? activeSlice.amount : total)}
+                          </tspan>
+                          <tspan
+                            x={viewBox.cx}
+                            y={(viewBox.cy || 0) + 13}
+                            className="fill-muted-foreground text-[11px]"
+                          >
+                            {activeSlice ? `${activeSlice.sharePercent}%` : "Total Spend"}
+                          </tspan>
+                        </text>
+                      )
+                    }
+                    return null
+                  }}
+                />
+              </Pie>
+            </PieChart>
+          </ChartContainer>
+        </ChartReveal>
+      </div>
+
+      <div className="flex min-h-[155px] flex-col justify-center sm:col-span-7">
+        {hoverSource?.from === "pie" && activeSlice ? (
+          <div className="space-y-[13px] rounded-[13px] border bg-muted/30 p-[13px]">
+            <div className="flex items-center gap-[8px]">
+              <span
+                className="size-[10px] shrink-0 rounded-full"
+                style={{ backgroundColor: activeSlice.fill }}
               />
-            }
-          />
-          <Pie
-            data={data}
-            dataKey="amount"
-            nameKey="label"
-            innerRadius="56%"
-            outerRadius="86%"
-            strokeWidth={2}
-            stroke="var(--card)"
-            paddingAngle={2}
-            isAnimationActive={false}
-          >
-            {data.map((entry) => (
-              <Cell key={entry.id} fill={entry.fill} />
-            ))}
-            <Label
-              content={({ viewBox }) => {
-                if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                  return (
-                    <text
-                      x={viewBox.cx}
-                      y={viewBox.cy}
-                      textAnchor="middle"
-                      dominantBaseline="middle"
-                    >
-                      <tspan
-                        x={viewBox.cx}
-                        y={(viewBox.cy || 0) - 6}
-                        className="fill-foreground text-[15px] font-bold"
-                      >
-                        {fmtCompact(total)}
-                      </tspan>
-                      <tspan
-                        x={viewBox.cx}
-                        y={(viewBox.cy || 0) + 13}
-                        className="fill-muted-foreground text-[11px]"
-                      >
-                        Total Spend
-                      </tspan>
-                    </text>
-                  )
-                }
-                return null
-              }}
-            />
-          </Pie>
-        </PieChart>
-      </ChartContainer>
-    </ChartReveal>
+              <span className="text-[13px] leading-[21px] font-semibold">
+                {activeSlice.label}
+              </span>
+            </div>
+            <div className="space-y-[3px]">
+              <p className="tabular text-[21px] leading-[29px] font-bold">
+                {fmtIDR(activeSlice.amount)}
+              </p>
+              <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
+                {activeSlice.sharePercent}% of total spending
+              </p>
+            </div>
+            <div className="h-[5px] w-full overflow-hidden rounded-[5px] bg-muted">
+              <div
+                className="h-full rounded-[5px]"
+                style={{
+                  width: `${Math.min(100, Math.max(4, activeSlice.sharePercent))}%`,
+                  backgroundColor: activeSlice.fill,
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-[13px]" onMouseLeave={() => setHoverSource(null)}>
+            <div className="flex h-[13px] w-full overflow-hidden rounded-[5px] bg-muted">
+              {data.map((b, idx) => (
+                <div
+                  key={b.id}
+                  onMouseEnter={() => setHoverSource({ idx, from: "list" })}
+                  className={cn(
+                    "transition-opacity duration-150",
+                    activeIdx !== null && activeIdx !== idx && "opacity-20"
+                  )}
+                  style={{ width: `${b.sharePercent}%`, backgroundColor: b.fill }}
+                />
+              ))}
+            </div>
+
+            <div className="divide-y divide-border">
+              {data.map((b, idx) => {
+                const isFocused = activeIdx === idx
+                const isDimmed = activeIdx !== null && activeIdx !== idx
+                return (
+                  <div
+                    key={b.id}
+                    onMouseEnter={() => setHoverSource({ idx, from: "list" })}
+                    className={cn(
+                      "flex items-center justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-opacity duration-150",
+                      isDimmed && "opacity-20"
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-[8px] font-medium">
+                      <span
+                        className="size-[8px] rounded-full"
+                        style={{ backgroundColor: b.fill }}
+                      />
+                      <span className={cn(isFocused && "font-semibold")}>{b.label}</span>
+                    </span>
+                    <span className="tabular text-muted-foreground">
+                      {fmtIDR(b.amount)} · {b.sharePercent}%
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -1056,6 +1289,7 @@ export function BalanceSheetChart({
   netWorth: number
   height?: ChartHeight
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
   const rows = [...wallets]
     .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
     .map((w) => ({
@@ -1064,42 +1298,74 @@ export function BalanceSheetChart({
       balance: Number(w.balance || 0),
     }))
 
+  const active = hoveredIdx !== null ? rows[hoveredIdx] : null
   const box = chartBoxProps(height)
   const fill = height === "fill"
 
   return (
-    <div className={cn("space-y-[13px]", fill && "flex h-full min-h-0 flex-col space-y-0 gap-[13px]")}>
-      <div className="grid shrink-0 grid-cols-3 gap-[8px] rounded-[13px] border bg-muted/30 p-[10px] text-[13px] leading-[21px]">
-        <div className="min-w-0">
-          <p className="truncate text-[12px] text-muted-foreground">Assets</p>
-          <p className="tabular truncate font-semibold text-emerald-600 dark:text-emerald-400">
-            {fmtCompact(assets)}
-          </p>
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-[12px] text-muted-foreground">Liabilities</p>
-          <p
-            className={cn(
-              "tabular truncate font-semibold",
-              liabilities > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
-            )}
-          >
-            {fmtCompact(liabilities)}
-          </p>
-        </div>
-        <div className="min-w-0 text-right">
-          <p className="truncate text-[12px] text-muted-foreground">Net Worth</p>
-          <p
-            className={cn(
-              "tabular truncate font-semibold",
-              netWorth >= 0
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-red-600 dark:text-red-400"
-            )}
-          >
-            {fmtCompact(netWorth)}
-          </p>
-        </div>
+    <div
+      className={cn(
+        "space-y-[13px]",
+        fill && "flex h-full min-h-0 flex-col gap-[13px] space-y-0"
+      )}
+    >
+      <div className="shrink-0 rounded-[13px] border bg-muted/30 p-[10px] text-[13px] leading-[21px]">
+        {active ? (
+          <div className="flex items-center justify-between gap-[13px]">
+            <div className="min-w-0">
+              <p className="truncate text-[12px] text-muted-foreground">Account Balance</p>
+              <p className="truncate font-semibold text-foreground">{active.name}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[12px] text-muted-foreground">
+                {active.balance >= 0 ? "Healthy" : "Negative"}
+              </p>
+              <p
+                className={cn(
+                  "tabular font-semibold",
+                  active.balance >= 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-red-600 dark:text-red-400"
+                )}
+              >
+                {fmtIDR(active.balance)}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-[8px]">
+            <div className="min-w-0">
+              <p className="truncate text-[12px] text-muted-foreground">Assets</p>
+              <p className="tabular truncate font-semibold text-emerald-600 dark:text-emerald-400">
+                {fmtCompact(assets)}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[12px] text-muted-foreground">Liabilities</p>
+              <p
+                className={cn(
+                  "tabular truncate font-semibold",
+                  liabilities > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
+                )}
+              >
+                {fmtCompact(liabilities)}
+              </p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="truncate text-[12px] text-muted-foreground">Net Worth</p>
+              <p
+                className={cn(
+                  "tabular truncate font-semibold",
+                  netWorth >= 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-red-600 dark:text-red-400"
+                )}
+              >
+                {fmtCompact(netWorth)}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {rows.length === 0 ? (
@@ -1111,12 +1377,17 @@ export function BalanceSheetChart({
           mode="wipe"
           className={cn(box.wrapperClass, fill && "min-h-0 flex-1")}
         >
-          <ChartContainer config={BALANCE_CONFIG} className={box.containerClass} style={box.style}>
+          <ChartContainer
+            config={BALANCE_CONFIG}
+            className={cn(box.containerClass, fill && "min-h-0")}
+            style={box.style}
+          >
             <BarChart
               accessibilityLayer
               data={rows}
               layout="vertical"
               margin={{ left: 5, right: 13, top: 5, bottom: 5 }}
+              onMouseLeave={() => setHoveredIdx(null)}
             >
               <CartesianGrid horizontal={false} />
               <YAxis
@@ -1136,24 +1407,20 @@ export function BalanceSheetChart({
                 tick={{ fontSize: 12 }}
               />
               <ReferenceLine x={0} stroke="var(--border)" strokeWidth={1.5} />
-              <ChartTooltip
-                cursor={false}
-                content={
-                  <ChartTooltipContent
-                    formatter={(value) => (
-                      <div className="flex w-full items-center justify-between gap-[13px]">
-                        <span className="text-muted-foreground">Balance</span>
-                        <span className="tabular font-semibold">{fmtIDR(Number(value))}</span>
-                      </div>
-                    )}
-                  />
-                }
-              />
-              <Bar dataKey="balance" radius={5} barSize={21} isAnimationActive={false}>
-                {rows.map((entry) => (
+              <ChartTooltip cursor={false} content={() => null} />
+              <Bar
+                dataKey="balance"
+                radius={5}
+                barSize={21}
+                isAnimationActive={false}
+                onMouseEnter={(_d, idx) => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+              >
+                {rows.map((entry, idx) => (
                   <Cell
                     key={entry.id}
                     fill={entry.balance >= 0 ? "var(--chart-2)" : "var(--destructive)"}
+                    fillOpacity={hoveredIdx === null || hoveredIdx === idx ? 1 : 0.22}
                   />
                 ))}
               </Bar>
