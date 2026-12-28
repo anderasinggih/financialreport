@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AddTransactionDialog } from "@/components/AddTransactionDialog"
+import { GoalsShowcase } from "@/components/GoalsShowcase"
 import { KeynoteDeck } from "@/components/KeynoteDeck"
+import { PageReveal } from "@/components/MotionPrimitives"
 import { TransactionDetailDialog } from "@/components/TransactionDetailDialog"
 import {
   AnnualSlide,
@@ -27,7 +29,7 @@ import {
 import { formatMonthName } from "@/lib/format"
 import { useIsClient } from "@/lib/useClient"
 
-const SLIDES = ["0", "1", "2", "3"] as const
+const SLIDES = ["0", "1", "2", "3", "4"] as const
 const DEFAULT_FILTERS: LedgerFilters = {
   q: "",
   category: "",
@@ -173,7 +175,8 @@ export function DashboardClient() {
   }, [slide, txModalOpen, selectedTx, isFullscreen, toggleFullscreen])
 
   const months = dashboard?.monthlyBreakdowns || []
-  const initialDeckSlide = slide === "1" ? 4 : slide === "2" ? 7 : 0
+  const initialDeckSlide =
+    slide === "1" ? 4 : slide === "2" ? 9 : slide === "4" ? 14 : 0
 
   if (isFullscreen && dashboard) {
     return (
@@ -301,6 +304,9 @@ export function DashboardClient() {
                 <TabsTrigger value="3" className="flex-none px-0 pb-[8px] text-[13px]">
                   Transactions
                 </TabsTrigger>
+                <TabsTrigger value="4" className="flex-none px-0 pb-[8px] text-[13px]">
+                  Goals
+                </TabsTrigger>
               </TabsList>
             )}
 
@@ -346,6 +352,12 @@ export function DashboardClient() {
                 onResetFilters={() => updateFilters(DEFAULT_FILTERS)}
                 onSelectTransaction={(tx) => setSelectedTx(tx)}
               />
+            </TabsContent>
+
+            <TabsContent value="4" className="mt-0">
+              <PageReveal>
+                <GoalsShowcase data={dashboard} isDark={isDark} />
+              </PageReveal>
             </TabsContent>
           </Tabs>
         )}

@@ -639,7 +639,7 @@ export function LiveTvClient() {
                       <YAxis
                         tickLine={false}
                         axisLine={false}
-                        width={55}
+                        width={60}
                         tick={{ fontSize: 13 }}
                         tickFormatter={(v) => fmtCompact(Number(v))}
                       />

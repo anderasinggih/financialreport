@@ -21,10 +21,13 @@ export function fmtIDR(n: number | null | undefined): string {
 
 export function fmtCompact(n: number | null | undefined): string {
   const num = Number(n || 0)
-  if (Math.abs(num) >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(1)}B`
-  if (Math.abs(num) >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`
-  if (Math.abs(num) >= 1_000) return `${Math.round(num / 1_000)}K`
-  return `${num}`
+  const abs = Math.abs(num)
+  const clean = (val: number) => val.toFixed(1).replace(/\.0$/, "")
+  if (abs >= 1_000_000_000_000) return `${clean(num / 1_000_000_000_000)}T`
+  if (abs >= 1_000_000_000) return `${clean(num / 1_000_000_000)}M`
+  if (abs >= 1_000_000) return `${clean(num / 1_000_000)}jt`
+  if (abs >= 1_000) return `${Math.round(num / 1_000)}rb`
+  return `${Math.round(num)}`
 }
 
 export function formatMonthName(ym?: string): string {

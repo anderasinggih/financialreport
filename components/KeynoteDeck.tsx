@@ -10,6 +10,7 @@ import {
   StaggerGroup,
   StaggerItem,
 } from "@/components/MotionPrimitives"
+import { GoalsShowcase } from "@/components/GoalsShowcase"
 import { NextMonthPlanCard } from "@/components/NextMonthPlanCard"
 import {
   AnnualMonthScatterChart,
@@ -73,6 +74,7 @@ const DECK_SLIDES: DeckSlideMeta[] = [
   { id: "annual-overview", title: "Annual Summary", kind: "slide" },
   { id: "zoom-annual", title: "Full-Year Trajectory", kind: "zoom" },
   { id: "balance-sheet", title: "Balance Sheet & Top Needs", kind: "slide" },
+  { id: "goals", title: "Dream Goal", kind: "zoom" },
   { id: "action-plan", title: "Next Month Plan", kind: "slide" },
   { id: "closing", title: "Closing", kind: "slide" },
 ]
@@ -2405,6 +2407,11 @@ export function KeynoteDeck({
                   </div>
                 </div>
               </>
+            )}
+
+            {/* DREAM GOAL 3D SHOWROOM */}
+            {currentMeta.id === "goals" && (
+              <GoalsShowcase data={data} isDark={isDark} keynote />
             )}
 
             {/* NEXT MONTH ACTION PLAN */}

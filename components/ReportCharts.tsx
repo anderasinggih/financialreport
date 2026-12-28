@@ -256,7 +256,7 @@ export function CashflowGrowthLineChart({
               yAxisId="left"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
@@ -265,7 +265,7 @@ export function CashflowGrowthLineChart({
               orientation="right"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
@@ -434,7 +434,7 @@ export function SpendVsCountComboChart({
               yAxisId="left"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
@@ -646,7 +646,7 @@ export function DailyCumulativeComboChart({
               yAxisId="left"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
@@ -655,7 +655,7 @@ export function DailyCumulativeComboChart({
               orientation="right"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
@@ -838,7 +838,7 @@ export function MonthlyExpenseScatterChart({
               name="Amount"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
@@ -970,7 +970,7 @@ export function AnnualMonthScatterChart({
               name="Spending"
               tickLine={false}
               axisLine={false}
-              width={55}
+              width={60}
               tick={{ fontSize: 13 }}
               tickFormatter={(v) => fmtCompact(Number(v))}
             />
