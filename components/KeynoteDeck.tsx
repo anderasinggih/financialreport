@@ -22,6 +22,8 @@ import {
   DonutTopTransactionsList,
   MonthlyExpenseScatterChart,
   SpendVsCountComboChart,
+  toTopTxList,
+  type CategoryBarItem,
   type DailySeriesPoint,
   type DonutHoverSlice,
   type GrowthSeriesPoint,
@@ -39,6 +41,7 @@ import {
   CHART_HEALTH_RULES,
   evaluateBalanceSheetHealth,
   extractBudgetStatus,
+  getSpendingBucketId,
 } from "@/lib/analysis"
 import { ChartHealthNote } from "@/components/ReportSlides"
 import { SpotlightGroup, useSpotlightItem } from "@/components/Spotlight"
@@ -214,12 +217,23 @@ function KeynoteStat({
 function OpenSpendingMix({
   categories,
   title,
+  hoveredId,
+  onHoverId,
 }: {
   categories: { category: string; amount: number }[]
   title: string
+  hoveredId?: string | null
+  onHoverId?: (id: string | null) => void
 }) {
   const buckets = buildSpendingMix(categories)
-  const { hovered: hoveredId, onEnter, onLeave } = useDebouncedHover<string>(500)
+  const local = useDebouncedHover<string>(500, onHoverId)
+  const activeId = hoveredId !== undefined ? hoveredId : local.hovered
+  const enter = (id: string) => {
+    local.onEnter(id)
+  }
+  const leave = () => {
+    local.onLeave()
+  }
   const bucketColors: Record<string, string> = {
     essentials: "bg-foreground/80",
     food: "bg-emerald-500/80",
@@ -227,7 +241,7 @@ function OpenSpendingMix({
   }
 
   return (
-    <div className="space-y-[13px]" onMouseLeave={onLeave}>
+    <div className="space-y-[13px]" onMouseLeave={leave}>
       <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
         {title}
       </p>
@@ -239,11 +253,11 @@ function OpenSpendingMix({
               initial={{ width: 0 }}
               animate={{ width: `${b.sharePercent}%` }}
               transition={{ duration: 1.25, delay: 0.18, ease: APPLE_EASE }}
-              onMouseEnter={() => onEnter(b.id)}
+              onMouseEnter={() => enter(b.id)}
               className={cn(
                 bucketColors[b.id],
                 "transition-opacity duration-500 ease-out",
-                hoveredId && hoveredId !== b.id && "opacity-20"
+                activeId && activeId !== b.id && "opacity-20"
               )}
             />
           ) : null
@@ -251,12 +265,12 @@ function OpenSpendingMix({
       </div>
       <div className="divide-y divide-border/60">
         {buckets.map((b) => {
-          const isFocused = hoveredId === b.id
-          const isDimmed = hoveredId !== null && hoveredId !== b.id
+          const isFocused = activeId === b.id
+          const isDimmed = activeId !== null && activeId !== b.id
           return (
             <div
               key={b.id}
-              onMouseEnter={() => onEnter(b.id)}
+              onMouseEnter={() => enter(b.id)}
               className={cn(
                 "flex origin-left items-center justify-between py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
                 isDimmed && "opacity-20",
@@ -268,8 +282,7 @@ function OpenSpendingMix({
                 {b.label}
               </span>
               <span className="tabular text-muted-foreground">
-                {isFocused ? <RollingIDR value={b.amount} fast /> : fmtIDR(b.amount)} ·{" "}
-                {b.sharePercent}%
+                {fmtIDR(b.amount)} · {b.sharePercent}%
               </span>
             </div>
           )
@@ -279,13 +292,22 @@ function OpenSpendingMix({
   )
 }
 
-function OpenBudgetPace({ data }: { data: DashboardResponse }) {
+function OpenBudgetPace({
+  data,
+  hoveredCat,
+  onHoverCat,
+}: {
+  data: DashboardResponse
+  hoveredCat?: string | null
+  onHoverCat?: (cat: string | null) => void
+}) {
   const { period, overall, items } = extractBudgetStatus(data)
   const rows = overall ? [overall, ...items] : items
-  const { hovered: hoveredCat, onEnter, onLeave } = useDebouncedHover<string>(500)
+  const local = useDebouncedHover<string>(500, onHoverCat)
+  const activeCat = hoveredCat !== undefined ? hoveredCat : local.hovered
 
   return (
-    <div className="space-y-[13px]" onMouseLeave={onLeave}>
+    <div className="space-y-[13px]" onMouseLeave={local.onLeave}>
       <div className="flex items-baseline justify-between">
         <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
           Month Pace · Day {period.daysElapsed} of {period.totalDays}
@@ -309,16 +331,12 @@ function OpenBudgetPace({ data }: { data: DashboardResponse }) {
       ) : (
         <div className="space-y-[13px]">
           {rows.map((r) => {
-            const isFocused = hoveredCat === r.category
-            const isDimmed = hoveredCat !== null && hoveredCat !== r.category
-            const safePerDay =
-              !r.overBudget && period.daysLeft > 0
-                ? Math.round(r.remaining / period.daysLeft)
-                : 0
+            const isFocused = activeCat === r.category
+            const isDimmed = activeCat !== null && activeCat !== r.category
             return (
               <div
                 key={r.category}
-                onMouseEnter={() => onEnter(r.category)}
+                onMouseEnter={() => local.onEnter(r.category)}
                 className={cn(
                   "origin-left space-y-[5px] transition-all duration-500 ease-out",
                   isDimmed && "opacity-20",
@@ -328,8 +346,7 @@ function OpenBudgetPace({ data }: { data: DashboardResponse }) {
                 <div className="flex justify-between text-[13px] leading-[21px]">
                   <span className="font-medium">{r.label}</span>
                   <span className="tabular text-muted-foreground">
-                    {isFocused ? <RollingIDR value={r.spent} fast /> : fmtIDR(r.spent)} /{" "}
-                    {fmtIDR(r.limit)} ({r.percentUsed}%)
+                    {fmtIDR(r.spent)} / {fmtIDR(r.limit)} ({r.percentUsed}%)
                   </span>
                 </div>
                 <div className="h-[8px] w-full overflow-hidden rounded-[5px] bg-muted">
@@ -345,15 +362,6 @@ function OpenBudgetPace({ data }: { data: DashboardResponse }) {
                     style={{ width: `${Math.min(100, r.percentUsed)}%` }}
                   />
                 </div>
-                {isFocused && (
-                  <p className="tabular text-[12px] font-medium text-foreground">
-                    {r.overBudget
-                      ? `Over by ${fmtIDR(Math.abs(r.remaining))}`
-                      : safePerDay > 0
-                      ? `${fmtIDR(r.remaining)} left · Safe pace ${fmtIDR(safePerDay)}/day`
-                      : `${fmtIDR(r.remaining)} left`}
-                  </p>
-                )}
               </div>
             )
           })}
@@ -408,17 +416,32 @@ export function KeynoteDeck({
   const [hoveredAnnual, setHoveredAnnual] = useState<GrowthSeriesPoint | null>(null)
   const [hoveredDaily, setHoveredDaily] = useState<DailySeriesPoint | null>(null)
   const [hoveredScatter, setHoveredScatter] = useState<ScatterExpensePoint | null>(null)
+  const [hoveredCatBar, setHoveredCatBar] = useState<CategoryBarItem | null>(null)
+  const [monthWrappedStat, setMonthWrappedStat] = useState<string | null>(null)
+  const [yearWrappedStat, setYearWrappedStat] = useState<string | null>(null)
+  const [monthlySpotKpi, setMonthlySpotKpi] = useState<string | null>(null)
+  const [hoveredMixId, setHoveredMixId] = useState<string | null>(null)
+  const [hoveredBudgetCat, setHoveredBudgetCat] = useState<string | null>(null)
+  const [hoveredOutlierId, setHoveredOutlierId] = useState<string | null>(null)
 
-  const goTo = useCallback((nextIdx: number) => {
-    clearHero()
-    clearSpotKpi()
-    setHoveredMonthSlice(null)
-    setHoveredYearSlice(null)
-    setHoveredCashflow(null)
-    setHoveredAnnual(null)
-    setHoveredDaily(null)
-    setHoveredScatter(null)
-    setIndex((curr) => {
+  const goTo = useCallback(
+    (nextIdx: number) => {
+      clearHero()
+      clearSpotKpi()
+      setHoveredMonthSlice(null)
+      setHoveredYearSlice(null)
+      setHoveredCashflow(null)
+      setHoveredAnnual(null)
+      setHoveredDaily(null)
+      setHoveredScatter(null)
+      setHoveredCatBar(null)
+      setMonthWrappedStat(null)
+      setYearWrappedStat(null)
+      setMonthlySpotKpi(null)
+      setHoveredMixId(null)
+      setHoveredBudgetCat(null)
+      setHoveredOutlierId(null)
+      setIndex((curr) => {
       const clamped = Math.max(0, Math.min(DECK_SLIDES.length - 1, nextIdx))
       if (clamped === curr) return curr
       setDirection(clamped > curr ? 1 : -1)
@@ -691,24 +714,74 @@ export function KeynoteDeck({
                   )}
                 >
                   <div className="flex h-full min-h-0 min-w-0 flex-col justify-center lg:col-span-5">
-                    <p
-                      className={cn(
-                        "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-500 ease-out",
-                        hoveredMonthSlice && "opacity-0"
+                    <AnimatePresence mode="wait">
+                      {monthWrappedStat ? (
+                        <motion.div
+                          key={`mwrap-left-${monthWrappedStat}`}
+                          initial={{ opacity: 0, x: -16 }}
+                          animate={{ opacity: 1, x: 0, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                          exit={{ opacity: 0, x: 10, transition: { duration: 0.24, ease: APPLE_EXIT_EASE } }}
+                          className="pointer-events-none w-full space-y-[13px]"
+                        >
+                          <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                            {monthWrappedStat === "repeat"
+                              ? "#1 Repeat Purchase Spotlight"
+                              : monthWrappedStat === "largest"
+                              ? "Single Largest Buy Spotlight"
+                              : monthWrappedStat === "account"
+                              ? "Primary Account Spotlight"
+                              : "Zero-Spend Days Spotlight"}
+                          </p>
+                          <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                            {monthWrappedStat === "repeat" && wrapped.topRepeatItem ? (
+                              <RollingIDR value={wrapped.topRepeatItem.totalAmount} fast />
+                            ) : monthWrappedStat === "largest" && wrapped.biggestSingleBuy ? (
+                              <RollingIDR value={wrapped.biggestSingleBuy.amount} fast />
+                            ) : monthWrappedStat === "account" && wrapped.topWallet ? (
+                              <RollingIDR value={wrapped.topWallet.totalAmount} fast />
+                            ) : (
+                              `${wrapped.zeroSpendDays} Days`
+                            )}
+                          </p>
+                          <p className="text-[16px] leading-[26px] font-medium text-muted-foreground sm:text-[21px] sm:leading-[29px]">
+                            {monthWrappedStat === "repeat" && wrapped.topRepeatItem
+                              ? `${wrapped.topRepeatItem.label} · ${wrapped.topRepeatItem.count}x purchases · Avg ${fmtIDR(Math.round(wrapped.topRepeatItem.totalAmount / Math.max(1, wrapped.topRepeatItem.count)))}`
+                              : monthWrappedStat === "largest" && wrapped.biggestSingleBuy
+                              ? `${wrapped.biggestSingleBuy.label} · ${wrapped.biggestSingleBuy.date}${mEval.spending > 0 ? ` · ${Math.round((wrapped.biggestSingleBuy.amount / mEval.spending) * 100)}% of month` : ""}`
+                              : monthWrappedStat === "account" && wrapped.topWallet
+                              ? `${wrapped.topWallet.name} · ${wrapped.topWallet.sharePercent}% share across ${wrapped.topWallet.count}x swipes`
+                              : `${wrapped.trackedDays - wrapped.zeroSpendDays} active spend days out of ${wrapped.trackedDays} tracked`}
+                          </p>
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="mwrap-donut"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                          exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                          className="flex h-full min-h-0 flex-col justify-center"
+                        >
+                          <p
+                            className={cn(
+                              "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-500 ease-out",
+                              hoveredMonthSlice && "opacity-0"
+                            )}
+                          >
+                            Spending Share ({formatMonthName(data.activeMonth)})
+                          </p>
+                          <div className="min-h-0 flex-1">
+                            <CategoryDonutChart
+                              items={catChartData}
+                              centerLabel={formatMonthName(data.activeMonth).slice(0, 3)}
+                              height="fill"
+                              hideSidePanel
+                              transactions={monthTxs}
+                              onHoverSlice={setHoveredMonthSlice}
+                            />
+                          </div>
+                        </motion.div>
                       )}
-                    >
-                      Spending Share ({formatMonthName(data.activeMonth)})
-                    </p>
-                    <div className="min-h-0 flex-1">
-                      <CategoryDonutChart
-                        items={catChartData}
-                        centerLabel={formatMonthName(data.activeMonth).slice(0, 3)}
-                        height="fill"
-                        hideSidePanel
-                        transactions={monthTxs}
-                        onHoverSlice={setHoveredMonthSlice}
-                      />
-                    </div>
+                    </AnimatePresence>
                   </div>
 
                   <div className="flex min-h-[260px] min-w-0 flex-col justify-center lg:col-span-7">
@@ -752,10 +825,11 @@ export function KeynoteDeck({
                           animate={{ opacity: 1, transition: { duration: 0.45, ease: APPLE_EASE } }}
                           exit={{ opacity: 0, transition: { duration: 0.25, ease: APPLE_EXIT_EASE } }}
                         >
-                          <SpotlightGroup>
+                          <SpotlightGroup onActiveChange={setMonthWrappedStat}>
                             <StaggerGroup className="grid gap-[34px] sm:grid-cols-2">
                               <StaggerItem>
                                 <KeynoteStat
+                                  spotlightId="repeat"
                                   label="#1 Repeat Purchase"
                                   value={wrapped.topRepeatItem ? `${wrapped.topRepeatItem.count}x` : "-"}
                                   sub={
@@ -763,15 +837,11 @@ export function KeynoteDeck({
                                       ? `${wrapped.topRepeatItem.label} · Total ${fmtIDR(wrapped.topRepeatItem.totalAmount)}`
                                       : "No repeated note recorded"
                                   }
-                                  detail={
-                                    wrapped.topRepeatItem
-                                      ? `Avg ${fmtIDR(Math.round(wrapped.topRepeatItem.totalAmount / Math.max(1, wrapped.topRepeatItem.count)))} per purchase`
-                                      : undefined
-                                  }
                                 />
                               </StaggerItem>
                               <StaggerItem>
                                 <KeynoteStat
+                                  spotlightId="largest"
                                   label="Single Largest Buy"
                                   value={
                                     wrapped.biggestSingleBuy ? (
@@ -785,15 +855,11 @@ export function KeynoteDeck({
                                       ? `${wrapped.biggestSingleBuy.label} · ${wrapped.biggestSingleBuy.date}`
                                       : "No expenses recorded"
                                   }
-                                  detail={
-                                    wrapped.biggestSingleBuy && mEval.spending > 0
-                                      ? `${Math.round((wrapped.biggestSingleBuy.amount / mEval.spending) * 100)}% of ${formatMonthName(data.activeMonth)} spend`
-                                      : undefined
-                                  }
                                 />
                               </StaggerItem>
                               <StaggerItem>
                                 <KeynoteStat
+                                  spotlightId="account"
                                   label="Primary Account"
                                   value={wrapped.topWallet ? `${wrapped.topWallet.sharePercent}%` : "-"}
                                   sub={
@@ -801,19 +867,14 @@ export function KeynoteDeck({
                                       ? `${wrapped.topWallet.name} · ${wrapped.topWallet.count}x (${fmtIDR(wrapped.topWallet.totalAmount)})`
                                       : "No account activity"
                                   }
-                                  detail={
-                                    wrapped.topWallet
-                                      ? `Avg ${fmtIDR(Math.round(wrapped.topWallet.totalAmount / Math.max(1, wrapped.topWallet.count)))} / swipe`
-                                      : undefined
-                                  }
                                 />
                               </StaggerItem>
                               <StaggerItem>
                                 <KeynoteStat
+                                  spotlightId="zerodays"
                                   label="Zero-Spend Days"
                                   value={`${wrapped.zeroSpendDays} / ${wrapped.trackedDays}`}
                                   sub="Days with zero living expenses"
-                                  detail={`${wrapped.trackedDays - wrapped.zeroSpendDays} active spending days`}
                                   tone="positive"
                                 />
                               </StaggerItem>
@@ -972,24 +1033,88 @@ export function KeynoteDeck({
                   )}
                 >
                   <div className="flex h-full min-h-0 min-w-0 flex-col justify-center lg:col-span-5">
-                    <p
-                      className={cn(
-                        "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-500 ease-out",
-                        hoveredYearSlice && "opacity-0"
-                      )}
-                    >
-                      {data.activeYear} Spending Share (Top Categories)
-                    </p>
-                    <div className="min-h-0 flex-1">
-                      <CategoryDonutChart
-                        items={wrapped.topAnnualCategories}
-                        centerLabel={`${data.activeYear} Spend`}
-                        height="fill"
-                        hideSidePanel
-                        topByCategory={data.annualTopByCategory}
-                        onHoverSlice={setHoveredYearSlice}
-                      />
-                    </div>
+                    {(() => {
+                      const priorityCat = hoveredAnnualPriority
+                        ? wrapped.topAnnualCategories.find(
+                            (c) => c.category === hoveredAnnualPriority
+                          )
+                        : null
+                      const spotLeft = yearWrappedStat || (priorityCat ? "priority" : null)
+                      const catTopTxs = priorityCat
+                        ? (data.annualTopByCategory?.[priorityCat.category] || []).slice(0, 3)
+                        : []
+                      return (
+                        <AnimatePresence mode="wait">
+                          {spotLeft ? (
+                            <motion.div
+                              key={`ywrap-left-${spotLeft}-${priorityCat?.category || ""}`}
+                              initial={{ opacity: 0, x: -16 }}
+                              animate={{ opacity: 1, x: 0, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                              exit={{ opacity: 0, x: 10, transition: { duration: 0.24, ease: APPLE_EXIT_EASE } }}
+                              className="pointer-events-none w-full space-y-[13px]"
+                            >
+                              <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                                {spotLeft === "peak"
+                                  ? "Heaviest Month Spotlight"
+                                  : spotLeft === "calmest"
+                                  ? "Lightest Month Spotlight"
+                                  : `${priorityCat?.label} · ${data.activeYear}`}
+                              </p>
+                              <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                                {spotLeft === "peak" && wrapped.peakMonth ? (
+                                  <RollingIDR value={wrapped.peakMonth.total} fast />
+                                ) : spotLeft === "calmest" && wrapped.calmestMonth ? (
+                                  <RollingIDR value={wrapped.calmestMonth.total} fast />
+                                ) : priorityCat ? (
+                                  <RollingIDR value={priorityCat.amount} fast />
+                                ) : (
+                                  "-"
+                                )}
+                              </p>
+                              <p className="text-[16px] leading-[26px] font-medium text-muted-foreground sm:text-[21px] sm:leading-[29px]">
+                                {spotLeft === "peak" && wrapped.peakMonth
+                                  ? `${formatMonthName(wrapped.peakMonth.month)} · ${annual.spending > 0 ? `${Math.round((wrapped.peakMonth.total / annual.spending) * 100)}% of ${data.activeYear} spend` : ""}`
+                                  : spotLeft === "calmest" && wrapped.calmestMonth
+                                  ? `${formatMonthName(wrapped.calmestMonth.month)} · ${annual.spending > 0 ? `${Math.round((wrapped.calmestMonth.total / annual.spending) * 100)}% of ${data.activeYear} spend` : ""}`
+                                  : priorityCat
+                                  ? `${priorityCat.sharePercent}% of ${data.activeYear} spend · ${priorityCat.count}x`
+                                  : ""}
+                              </p>
+                              {catTopTxs.length > 0 && (
+                                <DonutTopTransactionsList transactions={catTopTxs} large />
+                              )}
+                            </motion.div>
+                          ) : (
+                            <motion.div
+                              key="ywrap-donut"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                              exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                              className="flex h-full min-h-0 flex-col justify-center"
+                            >
+                              <p
+                                className={cn(
+                                  "mb-[8px] text-[13px] leading-[21px] font-semibold text-muted-foreground transition-opacity duration-500 ease-out",
+                                  hoveredYearSlice && "opacity-0"
+                                )}
+                              >
+                                {data.activeYear} Spending Share (Top Categories)
+                              </p>
+                              <div className="min-h-0 flex-1">
+                                <CategoryDonutChart
+                                  items={wrapped.topAnnualCategories}
+                                  centerLabel={`${data.activeYear} Spend`}
+                                  height="fill"
+                                  hideSidePanel
+                                  topByCategory={data.annualTopByCategory}
+                                  onHoverSlice={setHoveredYearSlice}
+                                />
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      )
+                    })()}
                   </div>
 
                   <div className="flex min-h-[260px] min-w-0 flex-col justify-center lg:col-span-7">
@@ -1034,10 +1159,11 @@ export function KeynoteDeck({
                           exit={{ opacity: 0, transition: { duration: 0.25, ease: APPLE_EXIT_EASE } }}
                           className="space-y-[21px]"
                         >
-                        <SpotlightGroup>
+                        <SpotlightGroup onActiveChange={setYearWrappedStat}>
                           <StaggerGroup className="grid gap-[21px] sm:grid-cols-2">
                             <StaggerItem>
                               <KeynoteStat
+                                spotlightId="peak"
                                 label="Heaviest Month"
                                 value={
                                   wrapped.peakMonth
@@ -1045,15 +1171,11 @@ export function KeynoteDeck({
                                     : "-"
                                 }
                                 sub={wrapped.peakMonth ? fmtIDR(wrapped.peakMonth.total) : "-"}
-                                detail={
-                                  wrapped.peakMonth && annual.spending > 0
-                                    ? `${Math.round((wrapped.peakMonth.total / annual.spending) * 100)}% of ${data.activeYear} spending`
-                                    : undefined
-                                }
                               />
                             </StaggerItem>
                             <StaggerItem>
                               <KeynoteStat
+                                spotlightId="calmest"
                                 label="Lightest Month"
                                 value={
                                   wrapped.calmestMonth
@@ -1062,11 +1184,6 @@ export function KeynoteDeck({
                                 }
                                 sub={
                                   wrapped.calmestMonth ? fmtIDR(wrapped.calmestMonth.total) : "-"
-                                }
-                                detail={
-                                  wrapped.calmestMonth && annual.spending > 0
-                                    ? `${Math.round((wrapped.calmestMonth.total / annual.spending) * 100)}% of ${data.activeYear} spending`
-                                    : undefined
                                 }
                                 tone="positive"
                               />
@@ -1422,10 +1539,11 @@ export function KeynoteDeck({
                   </h2>
                 </div>
 
-                <SpotlightGroup>
+                <SpotlightGroup onActiveChange={setMonthlySpotKpi}>
                   <StaggerGroup className="grid gap-[34px] sm:grid-cols-2 lg:grid-cols-4">
                     <StaggerItem>
                       <KeynoteStat
+                        spotlightId="spent"
                         label="Total Spent"
                         value={<RollingIDR value={mEval.spending} />}
                         sub={
@@ -1433,11 +1551,11 @@ export function KeynoteDeck({
                             ? `${cmp.byKey.spending.delta >= 0 ? "+" : ""}${cmp.byKey.spending.percentChange}% vs ${prevShort} · ${cmp.byKey.spending.verdict}`
                             : `${breakdown.transactionCount || 0} expenses`
                         }
-                        detail={`Prev ${prevShort}: ${fmtIDR(cmp.byKey.spending.previous)} · ${breakdown.transactionCount || 0}x`}
                       />
                     </StaggerItem>
                     <StaggerItem>
                       <KeynoteStat
+                        spotlightId="in"
                         label="Money In"
                         value={<RollingIDR value={mEval.income} />}
                         sub={
@@ -1445,24 +1563,23 @@ export function KeynoteDeck({
                             ? `${cmp.byKey.income.delta >= 0 ? "+" : ""}${cmp.byKey.income.percentChange}% vs ${prevShort} · ${cmp.byKey.income.verdict}`
                             : "Total income"
                         }
-                        detail={`Net after living spend: ${fmtIDR(mEval.net)}`}
                         tone="positive"
                       />
                     </StaggerItem>
                     <StaggerItem>
                       <KeynoteStat
+                        spotlightId="daily"
                         label="Daily Average"
                         value={<RollingIDR value={mEval.dailyAvg} />}
                         sub="Per day"
-                        detail={`Across ${breakdown.transactionCount || 0} purchases`}
                       />
                     </StaggerItem>
                     <StaggerItem>
                       <KeynoteStat
+                        spotlightId="rate"
                         label="Saving Rate"
                         value={`${cmp.byKey.savingRate.current}%`}
                         sub={`Prev ${cmp.byKey.savingRate.previous}% · ${cmp.byKey.savingRate.verdict}`}
-                        detail="Target benchmark: 20%+ saved"
                         tone={
                           cmp.byKey.savingRate.current >= 20
                             ? "positive"
@@ -1475,113 +1592,285 @@ export function KeynoteDeck({
                   </StaggerGroup>
                 </SpotlightGroup>
 
-                <div className="grid gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-2">
-                  <OpenSpendingMix
-                    categories={breakdown.categories || []}
-                    title="Essentials vs Food vs Lifestyle"
-                  />
-                  <OpenBudgetPace data={data} />
-                </div>
+                <AnimatePresence mode="wait">
+                  {monthlySpotKpi ? (
+                    <motion.div
+                      key={`mo-kpi-${monthlySpotKpi}`}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0, transition: { duration: 0.34, ease: APPLE_EASE } }}
+                      exit={{ opacity: 0, y: -8, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                      className="pointer-events-none flex flex-1 flex-col justify-center space-y-[13px] border-t border-border/60 pt-[21px]"
+                    >
+                      <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                        {monthlySpotKpi === "spent"
+                          ? "Total Spent Spotlight"
+                          : monthlySpotKpi === "in"
+                          ? "Money In Spotlight"
+                          : monthlySpotKpi === "daily"
+                          ? "Daily Average Spotlight"
+                          : "Saving Rate Spotlight"}
+                      </p>
+                      <p className="tabular text-[28px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[60px]">
+                        {monthlySpotKpi === "spent"
+                          ? `Prev ${prevShort} ${fmtIDR(cmp.byKey.spending.previous)} · ${breakdown.transactionCount || 0} expenses`
+                          : monthlySpotKpi === "in"
+                          ? `Net ${fmtIDR(mEval.net)} · Prev ${prevShort} ${fmtIDR(cmp.byKey.income.previous)}`
+                          : monthlySpotKpi === "daily"
+                          ? `${fmtIDR(mEval.dailyAvg)}/day · Excluded ${fmtIDR(mEval.excluded)}`
+                          : `${cmp.byKey.savingRate.current}% vs 20%+ healthy benchmark`}
+                      </p>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="mo-body"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1, transition: { duration: 0.34, ease: APPLE_EASE } }}
+                      exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                      className="flex flex-1 flex-col justify-between gap-[21px]"
+                    >
+                      {(() => {
+                        const mixBuckets = buildSpendingMix(breakdown.categories || [])
+                        const activeMix = hoveredMixId
+                          ? mixBuckets.find((b) => b.id === hoveredMixId)
+                          : null
+                        const mixTopTxs = activeMix
+                          ? toTopTxList(monthTxs)
+                              .filter((t) => getSpendingBucketId(t.category) === activeMix.id)
+                              .sort((a, b) => b.amount - a.amount)
+                              .slice(0, 3)
+                          : []
+                        const budgetInfo = extractBudgetStatus(data)
+                        const allBudgetRows = budgetInfo.overall
+                          ? [budgetInfo.overall, ...budgetInfo.items]
+                          : budgetInfo.items
+                        const activeBudget = hoveredBudgetCat
+                          ? allBudgetRows.find((r) => r.category === hoveredBudgetCat)
+                          : null
+                        const budgetSafeDay =
+                          activeBudget && !activeBudget.overBudget && budgetInfo.period.daysLeft > 0
+                            ? Math.round(activeBudget.remaining / budgetInfo.period.daysLeft)
+                            : 0
+                        return (
+                          <div className="grid gap-[34px] border-t border-border/60 pt-[21px] lg:grid-cols-2">
+                            <AnimatePresence mode="wait">
+                              {activeBudget ? (
+                                <motion.div
+                                  key={`mo-budget-spot-${activeBudget.category}`}
+                                  initial={{ opacity: 0, x: -12 }}
+                                  animate={{ opacity: 1, x: 0, transition: { duration: 0.32, ease: APPLE_EASE } }}
+                                  exit={{ opacity: 0, x: 8, transition: { duration: 0.2, ease: APPLE_EXIT_EASE } }}
+                                  className="pointer-events-none flex flex-col justify-center space-y-[8px]"
+                                >
+                                  <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                                    {activeBudget.label} · {activeBudget.percentUsed}% used
+                                  </p>
+                                  <p
+                                    className={cn(
+                                      "tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]",
+                                      activeBudget.overBudget
+                                        ? "text-red-600 dark:text-red-400"
+                                        : "text-emerald-600 dark:text-emerald-400"
+                                    )}
+                                  >
+                                    {activeBudget.overBudget ? "Over " : "Left "}
+                                    <RollingIDR value={Math.abs(activeBudget.remaining)} fast />
+                                  </p>
+                                  <p className="tabular text-[21px] leading-[29px] font-medium text-muted-foreground">
+                                    Spent {fmtIDR(activeBudget.spent)} / {fmtIDR(activeBudget.limit)}
+                                    {budgetSafeDay > 0 ? ` · Safe ${fmtIDR(budgetSafeDay)}/day` : ""}
+                                  </p>
+                                </motion.div>
+                              ) : (
+                                <motion.div
+                                  key="mo-mix-col"
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1, transition: { duration: 0.3, ease: APPLE_EASE } }}
+                                  exit={{ opacity: 0, transition: { duration: 0.18, ease: APPLE_EXIT_EASE } }}
+                                >
+                                  <OpenSpendingMix
+                                    categories={breakdown.categories || []}
+                                    title="Essentials vs Food vs Lifestyle"
+                                    hoveredId={hoveredMixId}
+                                    onHoverId={setHoveredMixId}
+                                  />
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
 
-                <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
-                  {mEval.notes.map((n) => (
-                    <div key={n.title} className="space-y-[5px]">
-                      <p className="text-[13px] leading-[21px] font-semibold">
-                        {n.title}
-                      </p>
-                      <p className="text-[13px] leading-[21px] text-muted-foreground">
-                        {n.text}
-                      </p>
-                    </div>
-                  ))}
-                </div>
+                            <AnimatePresence mode="wait">
+                              {activeMix ? (
+                                <motion.div
+                                  key={`mo-mix-spot-${activeMix.id}`}
+                                  initial={{ opacity: 0, x: 12 }}
+                                  animate={{ opacity: 1, x: 0, transition: { duration: 0.32, ease: APPLE_EASE } }}
+                                  exit={{ opacity: 0, x: -8, transition: { duration: 0.2, ease: APPLE_EXIT_EASE } }}
+                                  className="pointer-events-none flex flex-col justify-center space-y-[8px]"
+                                >
+                                  <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                                    {activeMix.label} Spotlight
+                                  </p>
+                                  <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
+                                    <RollingIDR value={activeMix.amount} fast />
+                                  </p>
+                                  <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+                                    {activeMix.sharePercent}% of monthly spending
+                                  </p>
+                                  <DonutTopTransactionsList transactions={mixTopTxs} showCategory />
+                                </motion.div>
+                              ) : (
+                                <motion.div
+                                  key="mo-budget-col"
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1, transition: { duration: 0.3, ease: APPLE_EASE } }}
+                                  exit={{ opacity: 0, transition: { duration: 0.18, ease: APPLE_EXIT_EASE } }}
+                                >
+                                  <OpenBudgetPace
+                                    data={data}
+                                    hoveredCat={hoveredBudgetCat}
+                                    onHoverCat={setHoveredBudgetCat}
+                                  />
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        )
+                      })()}
+
+                      <div className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-2 lg:grid-cols-4">
+                        {mEval.notes.map((n) => (
+                          <div key={n.title} className="space-y-[5px]">
+                            <p className="text-[13px] leading-[21px] font-semibold">
+                              {n.title}
+                            </p>
+                            <p className="text-[13px] leading-[21px] text-muted-foreground">
+                              {n.text}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </>
             )}
 
             {/* FULL-HEIGHT ZOOM INTO DAILY PACE & EXPENSE SCATTER */}
             {currentMeta.id === "zoom-daily-scatter" && (
               <>
-                <div>
-                  <p className="text-[13px] leading-[21px] text-muted-foreground">
-                    {formatMonthName(data.activeMonth)} · Daily Pacing &amp; Outliers
-                  </p>
-                  <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
-                    Daily Pace &amp; Large Purchases
-                  </h2>
-                </div>
+                {(() => {
+                  const activeOutlier = hoveredOutlierId
+                    ? top3Outliers.find((t) => `outlier-${t.id}` === hoveredOutlierId)
+                    : null
+                  const spotRight = hoveredDaily || hoveredScatter || activeOutlier
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-end justify-between gap-[13px]">
+                        <div>
+                          <p className="text-[13px] leading-[21px] text-muted-foreground">
+                            {formatMonthName(data.activeMonth)} · Daily Pacing &amp; Outliers
+                          </p>
+                          <h2 className="mt-[3px] text-[34px] leading-[34px] font-bold tracking-tight">
+                            Daily Pace &amp; Large Purchases
+                          </h2>
+                        </div>
+                        {spotRight && (
+                          <div className="text-right">
+                            <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                              {hoveredDaily
+                                ? `Day ${hoveredDaily.day} · ${hoveredDaily.date} · Cumul ${fmtIDR(hoveredDaily.cumulativeSpend)}`
+                                : hoveredScatter
+                                ? `${hoveredScatter.description} · ${hoveredScatter.date}`
+                                : `${activeOutlier?.description || "-"} · ${activeOutlier?.date || ""}`}
+                            </p>
+                            <p className="tabular text-[21px] leading-[29px] font-bold tracking-tight sm:text-[34px] sm:leading-[34px]">
+                              <RollingIDR
+                                value={
+                                  hoveredDaily
+                                    ? hoveredDaily.dailySpend
+                                    : hoveredScatter
+                                    ? hoveredScatter.amount
+                                    : activeOutlier?.amount || 0
+                                }
+                                fast
+                              />
+                            </p>
+                          </div>
+                        )}
+                      </div>
 
-                <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-2">
-                  <div className="flex min-h-0 flex-col gap-[8px]">
-                    <div className="flex flex-wrap items-baseline justify-between gap-[8px] text-[13px] leading-[21px]">
-                      <p className="font-semibold text-muted-foreground">
-                        {hoveredDaily
-                          ? `Day ${hoveredDaily.day} (${hoveredDaily.date})`
-                          : "Daily Spend & Cumulative Curve"}
-                      </p>
-                      {hoveredDaily && (
-                        <p className="tabular font-semibold text-foreground">
-                          <RollingIDR value={hoveredDaily.dailySpend} fast /> · Cumul{" "}
-                          <RollingIDR value={hoveredDaily.cumulativeSpend} fast />
-                        </p>
+                      <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-2">
+                        <div className="flex min-h-0 flex-col gap-[8px]">
+                          <div className="flex flex-wrap items-baseline justify-between gap-[8px]">
+                            <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                              {hoveredDaily
+                                ? `Day ${hoveredDaily.day} (${hoveredDaily.date})`
+                                : "Daily Spend & Cumulative Curve"}
+                            </p>
+                            {hoveredDaily && (
+                              <p className="tabular text-[21px] leading-[26px] font-bold text-foreground">
+                                <RollingIDR value={hoveredDaily.dailySpend} fast />
+                              </p>
+                            )}
+                          </div>
+                          <div className="min-h-0 flex-1">
+                            <DailyCumulativeComboChart
+                              transactions={monthTxs}
+                              height="fill"
+                              hideFocusBar
+                              onHoverChange={setHoveredDaily}
+                            />
+                          </div>
+                          <p className="text-[13px] leading-[21px] text-muted-foreground">
+                            {CHART_HEALTH_RULES.dailyPace}
+                          </p>
+                        </div>
+
+                        <div className="flex min-h-0 flex-col gap-[8px]">
+                          <div className="flex flex-wrap items-baseline justify-between gap-[8px]">
+                            <p className="truncate text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                              {hoveredScatter
+                                ? `${hoveredScatter.description} · ${hoveredScatter.date}`
+                                : "Expense Scatter (Day vs Amount)"}
+                            </p>
+                            {hoveredScatter && (
+                              <p className="tabular text-[21px] leading-[26px] font-bold text-red-600 dark:text-red-400">
+                                -<RollingIDR value={hoveredScatter.amount} fast />
+                              </p>
+                            )}
+                          </div>
+                          <div className="min-h-0 flex-1">
+                            <MonthlyExpenseScatterChart
+                              transactions={monthTxs}
+                              height="fill"
+                              hideFocusBar
+                              onHoverChange={setHoveredScatter}
+                            />
+                          </div>
+                          <p className="text-[13px] leading-[21px] text-muted-foreground">
+                            {CHART_HEALTH_RULES.expenseScatter}
+                          </p>
+                        </div>
+                      </div>
+
+                      {top3Outliers.length > 0 && (
+                        <SpotlightGroup onActiveChange={setHoveredOutlierId}>
+                          <StaggerGroup className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-3">
+                            {top3Outliers.map((tx, idx) => (
+                              <StaggerItem key={tx.id}>
+                                <KeynoteStat
+                                  spotlightId={`outlier-${tx.id}`}
+                                  label={`#${idx + 1} Largest · ${tx.date}`}
+                                  value={<RollingIDR value={tx.amount} />}
+                                  sub={`${tx.description || "-"} · ${tx.categoryLabel || tx.category}`}
+                                />
+                              </StaggerItem>
+                            ))}
+                          </StaggerGroup>
+                        </SpotlightGroup>
                       )}
-                    </div>
-                    <div className="min-h-0 flex-1">
-                      <DailyCumulativeComboChart
-                        transactions={monthTxs}
-                        height="fill"
-                        hideFocusBar
-                        onHoverChange={setHoveredDaily}
-                      />
-                    </div>
-                    <p className="text-[13px] leading-[21px] text-muted-foreground">
-                      {CHART_HEALTH_RULES.dailyPace}
-                    </p>
-                  </div>
-
-                  <div className="flex min-h-0 flex-col gap-[8px]">
-                    <div className="flex flex-wrap items-baseline justify-between gap-[8px] text-[13px] leading-[21px]">
-                      <p className="truncate font-semibold text-muted-foreground">
-                        {hoveredScatter
-                          ? `${hoveredScatter.description} · ${hoveredScatter.date}`
-                          : "Expense Scatter (Day vs Amount)"}
-                      </p>
-                      {hoveredScatter && (
-                        <p className="tabular font-semibold text-red-600 dark:text-red-400">
-                          -<RollingIDR value={hoveredScatter.amount} fast />
-                        </p>
-                      )}
-                    </div>
-                    <div className="min-h-0 flex-1">
-                      <MonthlyExpenseScatterChart
-                        transactions={monthTxs}
-                        height="fill"
-                        hideFocusBar
-                        onHoverChange={setHoveredScatter}
-                      />
-                    </div>
-                    <p className="text-[13px] leading-[21px] text-muted-foreground">
-                      {CHART_HEALTH_RULES.expenseScatter}
-                    </p>
-                  </div>
-                </div>
-
-                {top3Outliers.length > 0 && (
-                  <SpotlightGroup>
-                    <StaggerGroup className="grid gap-[21px] border-t border-border/60 pt-[21px] sm:grid-cols-3">
-                      {top3Outliers.map((tx, idx) => (
-                        <StaggerItem key={tx.id}>
-                          <KeynoteStat
-                            spotlightId={`outlier-${tx.id}`}
-                            label={`#${idx + 1} Largest · ${tx.date}`}
-                            value={<RollingIDR value={tx.amount} />}
-                            sub={`${tx.description || "-"} · ${tx.categoryLabel || tx.category}`}
-                            detail={`${tx.cardName || "Manual / BCA"} · ${mEval.spending > 0 ? `${Math.round((tx.amount / mEval.spending) * 100)}% of month` : ""}`}
-                          />
-                        </StaggerItem>
-                      ))}
-                    </StaggerGroup>
-                  </SpotlightGroup>
-                )}
+                    </>
+                  )
+                })()}
               </>
             )}
 
@@ -1597,88 +1886,174 @@ export function KeynoteDeck({
                   </h2>
                 </div>
 
-                <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-12">
-                  <div className="min-h-0 lg:col-span-7">
-                    <CategoryBarChart items={catChartData} fill />
-                  </div>
-
-                  <div className="flex flex-col justify-center space-y-[34px] lg:col-span-5" onMouseLeave={leaveMover}>
-                    <div className="space-y-[8px]">
-                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                        Top Increases vs{" "}
-                        {movers.previousMonth
-                          ? formatMonthName(movers.previousMonth)
-                          : "Last Month"}
-                      </p>
-                      <div className="divide-y divide-border/60">
-                        {movers.increases.map((m) => {
-                          const key = `inc-${m.category}`
-                          const isFocused = hoveredMover === key
-                          const isDimmed = hoveredMover !== null && hoveredMover !== key
-                          return (
-                            <div
-                              key={m.category}
-                              onMouseEnter={() => enterMover(key)}
-                              className={cn(
-                                "origin-left py-[13px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
-                                isDimmed && "opacity-20",
-                                isFocused && "scale-[1.03]"
-                              )}
+                {(() => {
+                  const activeMover = hoveredMover
+                    ? [...movers.increases, ...movers.savings].find(
+                        (m) =>
+                          `inc-${m.category}` === hoveredMover ||
+                          `sav-${m.category}` === hoveredMover
+                      )
+                    : null
+                  const spotTopTxs = hoveredCatBar
+                    ? toTopTxList(monthTxs)
+                        .filter((t) => t.category === hoveredCatBar.category)
+                        .sort((a, b) => b.amount - a.amount)
+                        .slice(0, 3)
+                    : activeMover
+                    ? toTopTxList(monthTxs)
+                        .filter((t) => t.category === activeMover.category)
+                        .sort((a, b) => b.amount - a.amount)
+                        .slice(0, 3)
+                    : []
+                  return (
+                    <div className="grid min-h-0 flex-1 gap-[34px] lg:grid-cols-12">
+                      <div className="min-h-0 lg:col-span-7">
+                        <AnimatePresence mode="wait">
+                          {activeMover ? (
+                            <motion.div
+                              key={`zcat-mover-spot-${activeMover.category}`}
+                              initial={{ opacity: 0, x: -16 }}
+                              animate={{ opacity: 1, x: 0, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                              exit={{ opacity: 0, x: 10, transition: { duration: 0.24, ease: APPLE_EXIT_EASE } }}
+                              className="pointer-events-none flex h-full flex-col justify-center space-y-[13px]"
                             >
-                              <div className="flex justify-between">
-                                <span className="font-medium">{m.label}</span>
-                                <span className="tabular font-semibold text-red-600 dark:text-red-400">
-                                  +{isFocused ? <RollingIDR value={m.delta} fast /> : fmtIDR(m.delta)}
+                              <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                                {activeMover.label} · vs Last Month
+                              </p>
+                              <p
+                                className={cn(
+                                  "tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[72px] lg:leading-[72px]",
+                                  activeMover.delta > 0
+                                    ? "text-red-600 dark:text-red-400"
+                                    : "text-emerald-600 dark:text-emerald-400"
+                                )}
+                              >
+                                {activeMover.delta > 0 ? "+" : "-"}
+                                <RollingIDR value={Math.abs(activeMover.delta)} fast />
+                              </p>
+                              <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+                                {fmtIDR(activeMover.previous)} → {fmtIDR(activeMover.current)}
+                              </p>
+                              <DonutTopTransactionsList transactions={spotTopTxs} large />
+                            </motion.div>
+                          ) : (
+                            <motion.div
+                              key="zcat-bars"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                              exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                              className="h-full"
+                            >
+                              <CategoryBarChart
+                                items={catChartData}
+                                fill
+                                hideFocusBar
+                                onHoverItem={setHoveredCatBar}
+                              />
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+
+                      <div className="flex flex-col justify-center lg:col-span-5" onMouseLeave={leaveMover}>
+                        <AnimatePresence mode="wait">
+                          {hoveredCatBar ? (
+                            <motion.div
+                              key={`zcat-bar-spot-${hoveredCatBar.category}`}
+                              initial={{ opacity: 0, x: 16 }}
+                              animate={{ opacity: 1, x: 0, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                              exit={{ opacity: 0, x: -10, transition: { duration: 0.24, ease: APPLE_EXIT_EASE } }}
+                              className="pointer-events-none space-y-[13px]"
+                            >
+                              <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+                                {hoveredCatBar.label}
+                              </p>
+                              <p className="tabular text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px] lg:text-[72px] lg:leading-[72px]">
+                                <RollingIDR value={hoveredCatBar.amount} fast />
+                              </p>
+                              <p className="tabular text-[21px] leading-[29px] font-semibold text-muted-foreground">
+                                {hoveredCatBar.sharePercent}%{" "}
+                                <span className="text-[13px] font-normal sm:text-[21px]">
+                                  of {formatMonthName(data.activeMonth)} spending
                                 </span>
-                              </div>
-                              {isFocused && (
-                                <p className="tabular text-[12px] text-muted-foreground">
-                                  {fmtIDR(m.previous)} → {fmtIDR(m.current)}
+                              </p>
+                              <DonutTopTransactionsList transactions={spotTopTxs} large />
+                            </motion.div>
+                          ) : (
+                            <motion.div
+                              key="zcat-movers"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1, transition: { duration: 0.36, ease: APPLE_EASE } }}
+                              exit={{ opacity: 0, transition: { duration: 0.22, ease: APPLE_EXIT_EASE } }}
+                              className="space-y-[34px]"
+                            >
+                              <div className="space-y-[8px]">
+                                <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                                  Top Increases vs{" "}
+                                  {movers.previousMonth
+                                    ? formatMonthName(movers.previousMonth)
+                                    : "Last Month"}
                                 </p>
-                              )}
-                            </div>
-                          )
-                        })}
+                                <div className="divide-y divide-border/60">
+                                  {movers.increases.map((m) => {
+                                    const key = `inc-${m.category}`
+                                    const isFocused = hoveredMover === key
+                                    const isDimmed = hoveredMover !== null && hoveredMover !== key
+                                    return (
+                                      <div
+                                        key={m.category}
+                                        onMouseEnter={() => enterMover(key)}
+                                        className={cn(
+                                          "flex origin-left items-baseline justify-between py-[13px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                                          isDimmed && "opacity-20",
+                                          isFocused && "scale-[1.03] font-semibold"
+                                        )}
+                                      >
+                                        <span className="font-medium">{m.label}</span>
+                                        <span className="tabular font-semibold text-red-600 dark:text-red-400">
+                                          +{fmtIDR(m.delta)}
+                                        </span>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="space-y-[8px]">
+                                <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                                  Top Savings
+                                </p>
+                                <div className="divide-y divide-border/60">
+                                  {movers.savings.map((m) => {
+                                    const key = `sav-${m.category}`
+                                    const isFocused = hoveredMover === key
+                                    const isDimmed = hoveredMover !== null && hoveredMover !== key
+                                    return (
+                                      <div
+                                        key={m.category}
+                                        onMouseEnter={() => enterMover(key)}
+                                        className={cn(
+                                          "flex origin-left items-baseline justify-between py-[13px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                                          isDimmed && "opacity-20",
+                                          isFocused && "scale-[1.03] font-semibold"
+                                        )}
+                                      >
+                                        <span className="font-medium">{m.label}</span>
+                                        <span className="tabular font-semibold text-emerald-600 dark:text-emerald-400">
+                                          -{fmtIDR(Math.abs(m.delta))}
+                                        </span>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
                     </div>
-
-                    <div className="space-y-[8px]">
-                      <p className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                        Top Savings
-                      </p>
-                      <div className="divide-y divide-border/60">
-                        {movers.savings.map((m) => {
-                          const key = `sav-${m.category}`
-                          const isFocused = hoveredMover === key
-                          const isDimmed = hoveredMover !== null && hoveredMover !== key
-                          return (
-                            <div
-                              key={m.category}
-                              onMouseEnter={() => enterMover(key)}
-                              className={cn(
-                                "origin-left py-[13px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
-                                isDimmed && "opacity-20",
-                                isFocused && "scale-[1.03]"
-                              )}
-                            >
-                              <div className="flex justify-between">
-                                <span className="font-medium">{m.label}</span>
-                                <span className="tabular font-semibold text-emerald-600 dark:text-emerald-400">
-                                  -{isFocused ? <RollingIDR value={Math.abs(m.delta)} fast /> : fmtIDR(Math.abs(m.delta))}
-                                </span>
-                              </div>
-                              {isFocused && (
-                                <p className="tabular text-[12px] text-muted-foreground">
-                                  {fmtIDR(m.previous)} → {fmtIDR(m.current)}
-                                </p>
-                              )}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  )
+                })()}
               </>
             )}
 

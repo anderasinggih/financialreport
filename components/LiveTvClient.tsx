@@ -436,9 +436,35 @@ export function LiveTvClient() {
             >
           {/* Left: Clean Borderless Activity Feed */}
           <div className="space-y-[13px] lg:col-span-7">
-            <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-              {win.shortLabel} Transactions
-            </h2>
+            {(() => {
+              const activeTx = hoveredRowKey?.startsWith("tx-")
+                ? txs.find((t) => `tx-${t.id}` === hoveredRowKey)
+                : null
+              return (
+                <div className="flex min-h-[29px] flex-wrap items-baseline justify-between gap-[8px]">
+                  <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                    {activeTx
+                      ? `${activeTx.description || "-"} · ${activeTx.categoryLabel || activeTx.category} · ${activeTx.cardName || "Manual / BCA"}`
+                      : `${win.shortLabel} Transactions`}
+                  </h2>
+                  {activeTx && (
+                    <span
+                      className={cn(
+                        "tabular text-[21px] leading-[26px] font-bold",
+                        activeTx.excludedFromReports
+                          ? "text-muted-foreground"
+                          : activeTx.type === "income"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      )}
+                    >
+                      {activeTx.type === "income" ? "+" : "-"}
+                      <RollingIDR value={activeTx.amount} fast />
+                    </span>
+                  )}
+                </div>
+              )
+            })()}
 
             <div className="divide-y divide-border sm:hidden">
               {txs.length === 0 ? (
@@ -559,12 +585,12 @@ export function LiveTvClient() {
           {/* Right: 1 Minimal Smooth Chart + Clean Account List */}
           <div className="space-y-[34px] lg:col-span-5">
             <div className="space-y-[13px]">
-              <div className="flex flex-wrap items-baseline justify-between gap-[8px]">
+              <div className="flex min-h-[34px] flex-wrap items-baseline justify-between gap-[8px]">
                 <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
                   {hoveredDay ? `Day ${hoveredDay.day} (${hoveredDay.date})` : "Spending Pulse"}
                 </h2>
                 {hoveredDay && (
-                  <span className="tabular text-[13px] leading-[21px] font-semibold text-foreground">
+                  <span className="tabular text-[21px] leading-[26px] font-bold text-foreground">
                     <RollingIDR value={hoveredDay.dailySpend} fast />
                   </span>
                 )}
@@ -638,9 +664,28 @@ export function LiveTvClient() {
             </div>
 
             <div className="space-y-[8px]">
-              <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
-                Accounts
-              </h2>
+              {(() => {
+                const activeAcc = hoveredRowKey?.startsWith("w-")
+                  ? wallets.find((w) => `w-${w.id}` === hoveredRowKey)
+                  : null
+                return (
+                  <div className="flex min-h-[29px] flex-wrap items-baseline justify-between gap-[8px]">
+                    <h2 className="text-[13px] leading-[21px] font-semibold text-muted-foreground">
+                      {activeAcc ? `${activeAcc.name} · ${activeAcc.transactionCount}x` : "Accounts"}
+                    </h2>
+                    {activeAcc && (
+                      <span
+                        className={cn(
+                          "tabular text-[21px] leading-[26px] font-bold",
+                          activeAcc.balance < 0 && "text-red-600 dark:text-red-400"
+                        )}
+                      >
+                        <RollingIDR value={activeAcc.balance} fast />
+                      </span>
+                    )}
+                  </div>
+                )
+              })()}
               <div className="divide-y divide-border" onMouseLeave={leaveRowKey}>
                 {wallets.map((w) => {
                   const rowKey = `w-${w.id}`
@@ -657,14 +702,7 @@ export function LiveTvClient() {
                         isFocused && "scale-[1.03] font-semibold"
                       )}
                     >
-                      <span className="font-medium">
-                        {w.name}
-                        {isFocused && (
-                          <span className="ml-[8px] text-[12px] text-muted-foreground">
-                            {w.transactionCount}x
-                          </span>
-                        )}
-                      </span>
+                      <span className="font-medium">{w.name}</span>
                       <span
                         className={cn(
                           "font-medium",

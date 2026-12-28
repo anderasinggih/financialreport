@@ -311,7 +311,7 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup showBanner className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Total Income"
             value={fmtIDR(totalIncome)}
@@ -468,7 +468,7 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup showBanner className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Month Cumulative"
             value={fmtIDR(total)}
@@ -570,7 +570,7 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup showBanner className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Expenses Plotted"
             value={`${expenses.length}`}
@@ -679,7 +679,7 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup showBanner className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label={formatMonthName(data.activeMonth)}
             value={fmtIDR(data.selectedBreakdown.total)}
@@ -787,7 +787,7 @@ function ExpandedBody({
 
     return (
       <div className="space-y-[21px]">
-        <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <SpotlightGroup showBanner className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Total Assets"
             value={fmtIDR(health.assets)}
@@ -974,7 +974,7 @@ function ExpandedBody({
 
   return (
     <div className="space-y-[21px]">
-      <SpotlightGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+      <SpotlightGroup showBanner className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           label="Total Spend"
           value={fmtIDR(totalCatSpend)}

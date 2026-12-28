@@ -105,11 +105,13 @@ export function MetricCard({
   tone?: "positive" | "negative"
   spotlightId?: string
 }) {
-  const groupItem = useSpotlightItem(spotlightId || label)
+  const id = spotlightId || label
+  const groupItem = useSpotlightItem(id)
   const local = useDebouncedHover<boolean>(500)
   const isHovered = groupItem ? groupItem.isActive : Boolean(local.hovered)
   const isDimmed = groupItem ? groupItem.isDimmed : false
   const showingDetail = Boolean(isHovered && detail)
+  const payload = { id, label, value, detail, tone }
 
   return (
     <Card
@@ -121,7 +123,7 @@ export function MetricCard({
         detail && "cursor-default"
       )}
       onMouseEnter={() => {
-        if (groupItem) groupItem.onEnter()
+        if (groupItem) groupItem.onEnter(payload)
         else if (detail) local.onEnter(true)
       }}
       onMouseLeave={() => {
@@ -130,7 +132,7 @@ export function MetricCard({
       }}
       onClick={() => {
         if (!detail) return
-        if (groupItem) groupItem.onToggle()
+        if (groupItem) groupItem.onToggle(payload)
         else if (isHovered) local.clearNow()
         else local.onEnter(true)
       }}
@@ -217,14 +219,60 @@ export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
   const { period, overall, items } = extractBudgetStatus(data)
   const rows = overall ? [overall, ...items] : items
   const { hovered: hoveredCat, onEnter, onLeave } = useDebouncedHover<string>(500)
+  const activeBudget = hoveredCat ? rows.find((r) => r.category === hoveredCat) : null
+  const activeSafeDay =
+    activeBudget && !activeBudget.overBudget && period.daysLeft > 0
+      ? Math.round(activeBudget.remaining / period.daysLeft)
+      : 0
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Budget Monitor</CardTitle>
-        <CardDescription>
-          Month pace: Day {period.daysElapsed} of {period.totalDays} ({period.daysLeft} days left)
-        </CardDescription>
+        <AnimatePresence mode="wait">
+          {activeBudget ? (
+            <motion.div
+              key="budget-spot"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.24, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
+              className="flex flex-wrap items-baseline justify-between gap-[13px]"
+            >
+              <div>
+                <p className="text-[12px] text-muted-foreground">
+                  {activeBudget.label} · {activeBudget.percentUsed}% used
+                </p>
+                <p
+                  className={cn(
+                    "tabular text-[21px] leading-[28px] font-bold tracking-tight",
+                    activeBudget.overBudget
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {activeBudget.overBudget ? "Over " : "Left "}
+                  <RollingIDR value={Math.abs(activeBudget.remaining)} fast />
+                </p>
+              </div>
+              {activeSafeDay > 0 && (
+                <span className="tabular text-[16px] font-bold text-foreground">
+                  {fmtIDR(activeSafeDay)}/day
+                </span>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="budget-head"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.24, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
+            >
+              <CardTitle>Budget Monitor</CardTitle>
+              <CardDescription>
+                Month pace: Day {period.daysElapsed} of {period.totalDays} ({period.daysLeft} days left)
+              </CardDescription>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <CardAction>
           <span className="tabular text-[13px] leading-[21px] font-medium text-muted-foreground">
             {Math.round(period.percentElapsed)}% elapsed
@@ -253,10 +301,6 @@ export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
                 : "bg-emerald-500"
               const isFocused = hoveredCat === r.category
               const isDimmed = hoveredCat !== null && hoveredCat !== r.category
-              const safePerDay =
-                !r.overBudget && period.daysLeft > 0
-                  ? Math.round(r.remaining / period.daysLeft)
-                  : 0
               return (
                 <div
                   key={r.category}
@@ -264,14 +308,13 @@ export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
                   className={cn(
                     "origin-left space-y-[5px] transition-all duration-500 ease-out",
                     isDimmed && "opacity-25",
-                    isFocused && "scale-[1.02]"
+                    isFocused && "scale-[1.03]"
                   )}
                 >
                   <div className="flex items-baseline justify-between gap-[8px] text-[13px] leading-[21px]">
                     <span className="font-medium">{r.label}</span>
                     <span className="tabular text-muted-foreground">
-                      {isFocused ? <RollingIDR value={r.spent} fast /> : fmtIDR(r.spent)} /{" "}
-                      {fmtIDR(r.limit)} ({r.percentUsed}%)
+                      {fmtIDR(r.spent)} / {fmtIDR(r.limit)} ({r.percentUsed}%)
                     </span>
                   </div>
                   <div className="h-[8px] w-full overflow-hidden rounded-[5px] bg-muted">
@@ -280,16 +323,9 @@ export function BudgetMonitorCard({ data }: { data: DashboardResponse }) {
                       style={{ width: `${Math.min(100, r.percentUsed)}%` }}
                     />
                   </div>
-                  <p
-                    className={cn(
-                      "tabular text-[13px] leading-[21px] transition-colors duration-500",
-                      isFocused ? "font-medium text-foreground" : "text-muted-foreground"
-                    )}
-                  >
+                  <p className="tabular text-[13px] leading-[21px] text-muted-foreground">
                     {r.overBudget
                       ? `Over by ${fmtIDR(Math.abs(r.remaining))}`
-                      : isFocused && safePerDay > 0
-                      ? `${fmtIDR(r.remaining)} left · Safe pace ${fmtIDR(safePerDay)}/day`
                       : `${fmtIDR(r.remaining)} left`}
                   </p>
                 </div>
@@ -338,12 +374,50 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
     ? formatMonthName(movers.previousMonth)
     : "previous month"
   const { hovered: hoveredKey, onEnter, onLeave } = useDebouncedHover<string>(500)
+  const activeMover = hoveredKey
+    ? [...movers.increases, ...movers.savings].find(
+        (m) => `inc-${m.category}` === hoveredKey || `sav-${m.category}` === hoveredKey
+      )
+    : null
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Biggest Changes vs {prevLabel}</CardTitle>
-        <CardDescription>Top increases &amp; savings compared to last month</CardDescription>
+        <AnimatePresence mode="wait">
+          {activeMover ? (
+            <motion.div
+              key="mover-spot"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.24, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
+            >
+              <p className="text-[12px] text-muted-foreground">
+                {activeMover.label} · {fmtIDR(activeMover.previous)} → {fmtIDR(activeMover.current)}
+              </p>
+              <p
+                className={cn(
+                  "tabular text-[21px] leading-[28px] font-bold tracking-tight",
+                  activeMover.delta > 0
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                )}
+              >
+                {activeMover.delta > 0 ? "+" : "-"}
+                <RollingIDR value={Math.abs(activeMover.delta)} fast />
+              </p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="mover-head"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.24, ease: APPLE_EASE } }}
+              exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
+            >
+              <CardTitle>Biggest Changes vs {prevLabel}</CardTitle>
+              <CardDescription>Top increases &amp; savings compared to last month</CardDescription>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <ExpandAction slug="category-movers" month={data.activeMonth} tab="1" />
       </CardHeader>
       <CardContent>
@@ -370,22 +444,15 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
                         key={m.category}
                         onMouseEnter={() => onEnter(key)}
                         className={cn(
-                          "origin-left py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                          "flex origin-left items-baseline justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
                           isDimmed && "opacity-25",
-                          isFocused && "scale-[1.03]"
+                          isFocused && "scale-[1.03] font-semibold"
                         )}
                       >
-                        <div className="flex items-baseline justify-between gap-[8px]">
-                          <span className="truncate font-medium">{m.label}</span>
-                          <span className="tabular shrink-0 font-semibold text-red-600 dark:text-red-400">
-                            +{isFocused ? <RollingIDR value={m.delta} fast /> : fmtIDR(m.delta)}
-                          </span>
-                        </div>
-                        {isFocused && (
-                          <p className="tabular text-[12px] text-muted-foreground">
-                            {fmtIDR(m.previous)} → {fmtIDR(m.current)}
-                          </p>
-                        )}
+                        <span className="truncate font-medium">{m.label}</span>
+                        <span className="tabular shrink-0 font-semibold text-red-600 dark:text-red-400">
+                          +{fmtIDR(m.delta)}
+                        </span>
                       </div>
                     )
                   })}
@@ -410,22 +477,15 @@ function CategoryMoversCard({ data }: { data: DashboardResponse }) {
                         key={m.category}
                         onMouseEnter={() => onEnter(key)}
                         className={cn(
-                          "origin-left py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
+                          "flex origin-left items-baseline justify-between gap-[8px] py-[8px] text-[13px] leading-[21px] transition-all duration-500 ease-out",
                           isDimmed && "opacity-25",
-                          isFocused && "scale-[1.03]"
+                          isFocused && "scale-[1.03] font-semibold"
                         )}
                       >
-                        <div className="flex items-baseline justify-between gap-[8px]">
-                          <span className="truncate font-medium">{m.label}</span>
-                          <span className="tabular shrink-0 font-semibold text-emerald-600 dark:text-emerald-400">
-                            -{isFocused ? <RollingIDR value={Math.abs(m.delta)} fast /> : fmtIDR(Math.abs(m.delta))}
-                          </span>
-                        </div>
-                        {isFocused && (
-                          <p className="tabular text-[12px] text-muted-foreground">
-                            {fmtIDR(m.previous)} → {fmtIDR(m.current)}
-                          </p>
-                        )}
+                        <span className="truncate font-medium">{m.label}</span>
+                        <span className="tabular shrink-0 font-semibold text-emerald-600 dark:text-emerald-400">
+                          -{fmtIDR(Math.abs(m.delta))}
+                        </span>
                       </div>
                     )
                   })}
@@ -579,6 +639,14 @@ export function ExecutiveSlide({
   const { hovered: hoveredWalletId, onEnter: enterWallet, onLeave: leaveWallet } =
     useDebouncedHover<string>(500)
 
+  const activeWallet = hoveredWalletId
+    ? wallets.find((w) => w.id === hoveredWalletId)
+    : null
+  const activeWalletShare =
+    activeWallet && balanceHealth.assets > 0 && activeWallet.balance > 0
+      ? ((activeWallet.balance / balanceHealth.assets) * 100).toFixed(1)
+      : null
+
   return (
     <PageReveal className="space-y-[21px]">
       <SlideHeader
@@ -587,7 +655,7 @@ export function ExecutiveSlide({
         meta={`As of ${data.summary.asOfDate || "-"}`}
       />
 
-      <SpotlightGroup>
+      <SpotlightGroup showBanner>
         <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <StaggerItem>
             <MetricCard
@@ -728,8 +796,39 @@ export function ExecutiveSlide({
 
         <Card>
           <CardHeader>
-            <CardTitle>Account Balances</CardTitle>
-            <CardDescription>Current balance per account</CardDescription>
+            <AnimatePresence mode="wait">
+              {activeWallet ? (
+                <motion.div
+                  key="wallet-spot"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { duration: 0.24, ease: APPLE_EASE } }}
+                  exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
+                >
+                  <p className="text-[12px] text-muted-foreground">
+                    {activeWallet.name} · {activeWallet.transactionCount}x
+                    {activeWalletShare ? ` · ${activeWalletShare}% of assets` : ""}
+                  </p>
+                  <p
+                    className={cn(
+                      "tabular text-[21px] leading-[28px] font-bold tracking-tight",
+                      activeWallet.balance < 0 && "text-red-600 dark:text-red-400"
+                    )}
+                  >
+                    <RollingIDR value={activeWallet.balance} fast />
+                  </p>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="wallet-head"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { duration: 0.24, ease: APPLE_EASE } }}
+                  exit={{ opacity: 0, transition: { duration: 0.16, ease: APPLE_EXIT_EASE } }}
+                >
+                  <CardTitle>Account Balances</CardTitle>
+                  <CardDescription>Current balance per account</CardDescription>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <CardAction>
               <span className="tabular text-[13px] leading-[21px] font-semibold">
                 {fmtIDR(data.wallets.summary?.totalLiquidCash)}
@@ -748,10 +847,6 @@ export function ExecutiveSlide({
                 {wallets.map((w) => {
                   const isFocused = hoveredWalletId === w.id
                   const isDimmed = hoveredWalletId !== null && hoveredWalletId !== w.id
-                  const assetShare =
-                    balanceHealth.assets > 0 && w.balance > 0
-                      ? ((w.balance / balanceHealth.assets) * 100).toFixed(1)
-                      : null
                   return (
                     <TableRow
                       key={w.id}
@@ -759,24 +854,17 @@ export function ExecutiveSlide({
                       className={cn(
                         "transition-all duration-500 ease-out",
                         isDimmed && "opacity-25",
-                        isFocused && "bg-muted/35"
+                        isFocused && "bg-muted/35 font-semibold"
                       )}
                     >
-                      <TableCell className="font-medium">
-                        {w.name}
-                        {isFocused && (
-                          <span className="ml-[8px] text-[12px] text-muted-foreground">
-                            {w.transactionCount}x{assetShare ? ` · ${assetShare}% of assets` : ""}
-                          </span>
-                        )}
-                      </TableCell>
+                      <TableCell className="font-medium">{w.name}</TableCell>
                       <TableCell
                         className={cn(
                           "tabular text-right font-medium",
                           w.balance < 0 && "text-red-600 dark:text-red-400"
                         )}
                       >
-                        {isFocused ? <RollingIDR value={w.balance} fast /> : fmtIDR(w.balance)}
+                        {fmtIDR(w.balance)}
                       </TableCell>
                     </TableRow>
                   )
@@ -818,7 +906,7 @@ export function MonthlySlide({
         meta={`${breakdown.transactionCount || 0} expense records`}
       />
 
-      <SpotlightGroup>
+      <SpotlightGroup showBanner>
         <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <StaggerItem>
             <MetricCard
@@ -960,7 +1048,7 @@ export function AnnualSlide({
         meta={`${annual.totalTx} transactions total`}
       />
 
-      <SpotlightGroup>
+      <SpotlightGroup showBanner>
         <StaggerGroup className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <StaggerItem>
             <MetricCard
