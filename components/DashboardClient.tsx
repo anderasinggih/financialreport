@@ -29,7 +29,7 @@ import {
 import { formatMonthName } from "@/lib/format"
 import { useIsClient } from "@/lib/useClient"
 
-const SLIDES = ["0", "1", "2", "3", "4"] as const
+const SLIDES = ["0", "1", "2", "3", "4", "5"] as const
 const DEFAULT_FILTERS: LedgerFilters = {
   q: "",
   category: "",
@@ -176,7 +176,15 @@ export function DashboardClient() {
 
   const months = dashboard?.monthlyBreakdowns || []
   const initialDeckSlide =
-    slide === "1" ? 4 : slide === "2" ? 9 : slide === "4" ? 14 : 0
+    slide === "1"
+      ? 4
+      : slide === "2"
+      ? 9
+      : slide === "4"
+      ? 14
+      : slide === "5"
+      ? 15
+      : 0
 
   if (isFullscreen && dashboard) {
     return (
@@ -305,7 +313,10 @@ export function DashboardClient() {
                   Transactions
                 </TabsTrigger>
                 <TabsTrigger value="4" className="flex-none px-0 pb-[8px] text-[13px]">
-                  Goals
+                  BMW F90
+                </TabsTrigger>
+                <TabsTrigger value="5" className="flex-none px-0 pb-[8px] text-[13px]">
+                  iPhone 18 Pro
                 </TabsTrigger>
               </TabsList>
             )}
@@ -356,7 +367,13 @@ export function DashboardClient() {
 
             <TabsContent value="4" className="mt-0">
               <PageReveal>
-                <GoalsShowcase data={dashboard} isDark={isDark} />
+                <GoalsShowcase data={dashboard} goalId="bmw" />
+              </PageReveal>
+            </TabsContent>
+
+            <TabsContent value="5" className="mt-0">
+              <PageReveal>
+                <GoalsShowcase data={dashboard} goalId="iphone" />
               </PageReveal>
             </TabsContent>
           </Tabs>

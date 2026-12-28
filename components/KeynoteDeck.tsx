@@ -74,7 +74,8 @@ const DECK_SLIDES: DeckSlideMeta[] = [
   { id: "annual-overview", title: "Annual Summary", kind: "slide" },
   { id: "zoom-annual", title: "Full-Year Trajectory", kind: "zoom" },
   { id: "balance-sheet", title: "Balance Sheet & Top Needs", kind: "slide" },
-  { id: "goals", title: "Dream Goal", kind: "zoom" },
+  { id: "goal-bmw", title: "BMW F90 2014", kind: "zoom" },
+  { id: "goal-iphone", title: "iPhone 18 Pro", kind: "zoom" },
   { id: "action-plan", title: "Next Month Plan", kind: "slide" },
   { id: "closing", title: "Closing", kind: "slide" },
 ]
@@ -564,7 +565,7 @@ export function KeynoteDeck({
       <div
         className={cn(
           "flex flex-1 flex-col",
-          currentMeta.id === "goals"
+          currentMeta.id === "goal-bmw" || currentMeta.id === "goal-iphone"
             ? "relative overflow-hidden p-0"
             : "overflow-y-auto px-[21px] pt-[21px] pb-[89px] sm:px-[34px] sm:pt-[34px] lg:px-[55px]"
         )}
@@ -2416,9 +2417,14 @@ export function KeynoteDeck({
               </>
             )}
 
-            {/* DREAM GOAL 3D SHOWROOM */}
-            {currentMeta.id === "goals" && (
-              <GoalsShowcase data={data} isDark={isDark} keynote />
+            {/* GOAL 01: BMW F90 2014 3D SHOWROOM */}
+            {currentMeta.id === "goal-bmw" && (
+              <GoalsShowcase data={data} goalId="bmw" keynote />
+            )}
+
+            {/* GOAL 02: IPHONE 18 PRO 3D SHOWROOM */}
+            {currentMeta.id === "goal-iphone" && (
+              <GoalsShowcase data={data} goalId="iphone" keynote />
             )}
 
             {/* NEXT MONTH ACTION PLAN */}

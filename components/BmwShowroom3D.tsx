@@ -10,18 +10,17 @@ interface LightMatEntry {
   kind: "head" | "brake" | "screen" | "flash"
   origColor: import("three").Color
   origEmissive: import("three").Color
+  origEmissiveMap: import("three").Texture | null
   origIntensity: number
 }
 
 export function BmwShowroom3D({
-  isDark = true,
   modelUrl = "/models/2018_bmw_m5_f90.glb",
   mode = "car",
   spinning = true,
   lightsOn = true,
   className,
 }: {
-  isDark?: boolean
   modelUrl?: string
   mode?: "car" | "product"
   spinning?: boolean
@@ -71,11 +70,10 @@ export function BmwShowroom3D({
         const width = Math.max(container.clientWidth, 320)
         const height = Math.max(container.clientHeight, 320)
 
-        // Seamless dark studio atmosphere (floor melts smoothly into background)
-        const bgHex = 0x070709
+        // True pitch-black studio void (#000000)
         const scene = new THREE.Scene()
-        scene.background = new THREE.Color(bgHex)
-        scene.fog = new THREE.FogExp2(bgHex, isCar ? 0.045 : 0.065)
+        scene.background = new THREE.Color(0x000000)
+        scene.fog = new THREE.FogExp2(0x000000, isCar ? 0.052 : 0.07)
 
         const camera = new THREE.PerspectiveCamera(
           isCar ? 34 : 32,
@@ -84,10 +82,10 @@ export function BmwShowroom3D({
           100
         )
         const startPos = isCar
-          ? new THREE.Vector3(7.4, 2.3, 7.6)
+          ? new THREE.Vector3(7.4, 2.25, 7.6)
           : new THREE.Vector3(3.6, 2.0, 5.6)
         const heroPos = isCar
-          ? new THREE.Vector3(4.95, 1.55, 5.25)
+          ? new THREE.Vector3(4.95, 1.5, 5.2)
           : new THREE.Vector3(2.15, 1.5, 4.35)
         camera.position.copy(startPos)
 
@@ -110,21 +108,21 @@ export function BmwShowroom3D({
         const pmrem = new THREE.PMREMGenerator(renderer)
         const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
         scene.environment = envTex
-        scene.environmentIntensity = isCar ? 0.42 : 0.78
+        scene.environmentIntensity = isCar ? 0.34 : 0.72
 
-        // Restrained overhead + rim studio lighting (no harsh glare)
-        const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x09090b, isCar ? 0.32 : 0.55)
+        // Focused studio lighting on the hero object only (zero ambient wash on floor)
+        const hemi = new THREE.HemisphereLight(0xd4d4d8, 0x000000, isCar ? 0.2 : 0.45)
         scene.add(hemi)
 
         const overheadSpot = new THREE.SpotLight(
           0xffffff,
-          isCar ? 18 : 28,
-          24,
-          Math.PI / 5,
+          isCar ? 14 : 26,
+          22,
+          Math.PI / 6.2,
           0.95,
-          1.5
+          1.6
         )
-        overheadSpot.position.set(0.8, 9.5, 1.2)
+        overheadSpot.position.set(0.5, 9.2, 0.8)
         overheadSpot.castShadow = true
         overheadSpot.shadow.mapSize.set(1024, 1024)
         overheadSpot.shadow.camera.near = 2
@@ -132,20 +130,21 @@ export function BmwShowroom3D({
         overheadSpot.shadow.bias = -0.0005
         scene.add(overheadSpot)
 
-        const keyLight = new THREE.DirectionalLight(0xffffff, isCar ? 0.65 : 1.1)
-        keyLight.position.set(5.5, 4.2, 6.0)
+        const keyLight = new THREE.DirectionalLight(0xffffff, isCar ? 0.55 : 1.05)
+        keyLight.position.set(5.5, 4.0, 6.0)
         scene.add(keyLight)
 
-        const rimLight = new THREE.DirectionalLight(0xcbd5e1, isCar ? 0.58 : 0.95)
+        const rimLight = new THREE.DirectionalLight(0xcbd5e1, isCar ? 0.55 : 0.9)
         rimLight.position.set(-5.5, 2.8, -5.0)
         scene.add(rimLight)
 
-        // Seamless dark floor (blends invisibly with FogExp2, catches soft light & shadow)
-        const floorGeo = new THREE.PlaneGeometry(90, 90)
+        // Pitch-black floor (envMapIntensity: 0 keeps floor #000000 except under headlight rays)
+        const floorGeo = new THREE.PlaneGeometry(100, 100)
         const floorMat = new THREE.MeshStandardMaterial({
-          color: 0x050507,
-          roughness: 0.76,
-          metalness: 0.12,
+          color: 0x000000,
+          roughness: 0.92,
+          metalness: 0.0,
+          envMapIntensity: 0.0,
         })
         const floorMesh = new THREE.Mesh(floorGeo, floorMat)
         floorMesh.rotation.x = -Math.PI / 2
@@ -154,11 +153,11 @@ export function BmwShowroom3D({
         scene.add(floorMesh)
 
         const ringRadius = isCar ? 2.95 : 1.38
-        const ringGeo = new THREE.RingGeometry(ringRadius, ringRadius + 0.016, 128)
+        const ringGeo = new THREE.RingGeometry(ringRadius, ringRadius + 0.014, 128)
         const ringMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
-          opacity: 0.12,
+          opacity: 0.1,
           side: THREE.DoubleSide,
         })
         const ring = new THREE.Mesh(ringGeo, ringMat)
@@ -273,7 +272,6 @@ export function BmwShowroom3D({
             scene.add(pivot)
             pivot.updateMatrixWorld(true)
 
-            // Determine car forward/lateral axes dynamically in world space
             const lengthAlongZ = rawSize.z >= rawSize.x
             const lateralAxis: "x" | "z" = lengthAlongZ ? "x" : "z"
             const forwardAxis: "x" | "z" = lengthAlongZ ? "z" : "x"
@@ -329,6 +327,22 @@ export function BmwShowroom3D({
                 const mat = rawMat as import("three").MeshStandardMaterial
                 const matName = mat.name || ""
 
+                // Un-smoke outer headlight glass (0.825 -> 0.30) so LED Angel Eyes shine clearly
+                if (isCar && matName === "EXt_GLASS" && !seenMaterials.has(mat.uuid)) {
+                  seenMaterials.add(mat.uuid)
+                  mat.opacity = 0.28
+                  mat.depthWrite = false
+                  mat.needsUpdate = true
+                  continue
+                }
+                if (isCar && matName === "redg" && !seenMaterials.has(mat.uuid)) {
+                  seenMaterials.add(mat.uuid)
+                  mat.opacity = 0.36
+                  mat.depthWrite = false
+                  mat.needsUpdate = true
+                  continue
+                }
+
                 if (isCar) {
                   if (
                     matName === "BMW_M5CompetitionReward_2019LightEmissiveA_Material" &&
@@ -365,6 +379,7 @@ export function BmwShowroom3D({
                     kind,
                     origColor: mat.color.clone(),
                     origEmissive: mat.emissive.clone(),
+                    origEmissiveMap: mat.emissiveMap ?? null,
                     origIntensity: mat.emissiveIntensity ?? 1,
                   })
                 }
@@ -384,14 +399,12 @@ export function BmwShowroom3D({
                   ? new THREE.Vector3(forwardSign, 0, 0)
                   : new THREE.Vector3(0, 0, forwardSign)
 
-              // Beam ray direction tilted gently downward onto dark floor
               const rayDir = forwardVec
                 .clone()
                 .add(new THREE.Vector3(0, -0.14, 0))
                 .normalize()
               const coneLength = 4.6
 
-              // Soft volumetric light-ray cone shader (smooth fade along length & edges)
               const createVolumetricConeMat = () =>
                 new THREE.ShaderMaterial({
                   transparent: true,
@@ -400,7 +413,7 @@ export function BmwShowroom3D({
                   blending: THREE.AdditiveBlending,
                   uniforms: {
                     uColor: { value: new THREE.Color(0xdbeafe) },
-                    uOpacity: { value: 0.19 },
+                    uOpacity: { value: 0.16 },
                   },
                   vertexShader: `
                     varying vec2 vUv;
@@ -421,7 +434,6 @@ export function BmwShowroom3D({
                     varying vec3 vNormalView;
                     varying vec3 vViewPos;
                     void main() {
-                      // vUv.y = 1.0 at headlight origin -> 0.0 at far tip
                       float axial = pow(clamp(vUv.y, 0.0, 1.0), 2.1);
                       float nearFade = smoothstep(1.0, 0.94, vUv.y);
                       float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewPos))), 2.2);
@@ -432,28 +444,23 @@ export function BmwShowroom3D({
                 })
 
               hArr.forEach((pos) => {
-                // Start cleanly just outside headlight lens
                 const origin = pos.clone().addScaledVector(forwardVec, 0.08)
 
-                // Smooth floor projection SpotLight
                 const beam = new THREE.SpotLight(
                   0xe2eeff,
-                  18,
-                  10.5,
+                  22,
+                  11,
                   Math.PI / 6.2,
                   0.92,
                   1.5
                 )
                 beam.position.copy(origin)
-                beam.target.position
-                  .copy(origin)
-                  .addScaledVector(rayDir, 6.2)
+                beam.target.position.copy(origin).addScaledVector(rayDir, 6.2)
                 beam.target.position.y = 0.02
                 lightRigGroup.add(beam)
                 lightRigGroup.add(beam.target)
                 beamLights.push(beam)
 
-                // Smooth volumetric light ray cone aligned from headlight along rayDir
                 const coneGeo = new THREE.CylinderGeometry(
                   0.11,
                   0.92,
@@ -466,10 +473,7 @@ export function BmwShowroom3D({
                 const coneMat = createVolumetricConeMat()
                 const cone = new THREE.Mesh(coneGeo, coneMat)
                 cone.position.copy(origin)
-                cone.quaternion.setFromUnitVectors(
-                  new THREE.Vector3(0, -1, 0),
-                  rayDir
-                )
+                cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), rayDir)
                 cone.renderOrder = 2
                 lightRigGroup.add(cone)
                 volumetricCones.push(cone)
@@ -477,7 +481,6 @@ export function BmwShowroom3D({
                 disposableMats.push(coneMat)
               })
 
-              // Gentle realistic ruby-red rear glow (not neon bright)
               if (tailClusters) {
                 const tArr = tailClusters as [
                   import("three").Vector3,
@@ -485,8 +488,8 @@ export function BmwShowroom3D({
                 ]
                 const rearDir = forwardVec.clone().negate()
                 tArr.forEach((pos) => {
-                  const rearGlow = new THREE.PointLight(0xb91c1c, 0.85, 2.2, 2.0)
-                  rearGlow.position.copy(pos).addScaledVector(rearDir, 0.25)
+                  const rearGlow = new THREE.PointLight(0xb91c1c, 0.65, 1.9, 2.0)
+                  rearGlow.position.copy(pos).addScaledVector(rearDir, 0.22)
                   lightRigGroup.add(rearGlow)
                   beamLights.push(rearGlow)
                 })
@@ -501,16 +504,19 @@ export function BmwShowroom3D({
                   } else {
                     entry.mat.color.copy(entry.origColor)
                     entry.mat.emissive.copy(entry.origEmissive)
+                    entry.mat.emissiveMap = entry.origEmissiveMap
                     entry.mat.emissiveIntensity = entry.origIntensity
                   }
                 } else if (entry.kind === "head") {
-                  entry.mat.color.setHex(0xf8fafc)
-                  entry.mat.emissive.setHex(0xdbeafe)
-                  entry.mat.emissiveIntensity = 1.8
+                  entry.mat.color.setHex(0xffffff)
+                  entry.mat.emissive.setHex(0xeef6ff)
+                  if (entry.mat.map) entry.mat.emissiveMap = entry.mat.map
+                  entry.mat.emissiveIntensity = 3.6
                 } else if (entry.kind === "brake") {
-                  entry.mat.color.setHex(0xb91c1c)
-                  entry.mat.emissive.setHex(0x991b1b)
-                  entry.mat.emissiveIntensity = 1.15
+                  entry.mat.color.setHex(0xdc2626)
+                  entry.mat.emissive.setHex(0xdc2626)
+                  if (entry.mat.map) entry.mat.emissiveMap = entry.mat.map
+                  entry.mat.emissiveIntensity = 2.0
                 } else if (entry.kind === "screen") {
                   entry.mat.emissive.setHex(0xffffff)
                   entry.mat.emissiveIntensity = 1.4
@@ -613,12 +619,12 @@ export function BmwShowroom3D({
       resizeObserver?.disconnect()
       cleanupRenderer?.()
     }
-  }, [isDark, modelUrl, mode])
+  }, [modelUrl, mode])
 
   return (
     <div
       className={cn(
-        "relative flex h-full w-full min-h-[340px] select-none items-center justify-center overflow-hidden bg-[#070709]",
+        "relative flex h-full w-full min-h-[340px] select-none items-center justify-center overflow-hidden bg-black",
         className
       )}
     >
@@ -644,7 +650,7 @@ export function BmwShowroom3D({
             <p className="tabular text-[13px] leading-[21px] font-medium text-zinc-400">
               Loading 3D Showroom... {progress > 0 ? `${progress}%` : ""}
             </p>
-            <div className="h-[3px] w-[144px] overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-[3px] w-[144px] overflow-hidden rounded-full bg-zinc-900">
               <div
                 className="h-full rounded-full bg-white transition-all duration-300"
                 style={{ width: `${Math.max(8, progress)}%` }}
