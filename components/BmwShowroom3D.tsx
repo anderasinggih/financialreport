@@ -327,17 +327,25 @@ export function BmwShowroom3D({
                 const mat = rawMat as import("three").MeshStandardMaterial
                 const matName = mat.name || ""
 
-                // Un-smoke outer headlight glass (0.825 -> 0.30) so LED Angel Eyes shine clearly
+                // Clear smoked black outer glass texture (tex14) so LED headlights shine clearly without gray haze
                 if (isCar && matName === "EXt_GLASS" && !seenMaterials.has(mat.uuid)) {
                   seenMaterials.add(mat.uuid)
-                  mat.opacity = 0.28
+                  mat.map = null
+                  mat.color.setHex(0xcbd5e1)
+                  mat.opacity = 0.2
+                  mat.transparent = true
                   mat.depthWrite = false
+                  mat.roughness = 0.1
+                  mat.envMapIntensity = 0.35
+                  if ("clearcoat" in mat) {
+                    (mat as import("three").MeshPhysicalMaterial).clearcoat = 0.4
+                  }
                   mat.needsUpdate = true
                   continue
                 }
                 if (isCar && matName === "redg" && !seenMaterials.has(mat.uuid)) {
                   seenMaterials.add(mat.uuid)
-                  mat.opacity = 0.36
+                  mat.opacity = 0.32
                   mat.depthWrite = false
                   mat.needsUpdate = true
                   continue
@@ -446,6 +454,12 @@ export function BmwShowroom3D({
               hArr.forEach((pos) => {
                 const origin = pos.clone().addScaledVector(forwardVec, 0.08)
 
+                // Local fill inside headlight housing so reflector bezels visibly light up
+                const housingGlow = new THREE.PointLight(0xeef6ff, 2.4, 1.3, 1.8)
+                housingGlow.position.copy(pos).addScaledVector(forwardVec, 0.04)
+                lightRigGroup.add(housingGlow)
+                beamLights.push(housingGlow)
+
                 const beam = new THREE.SpotLight(
                   0xe2eeff,
                   22,
@@ -510,13 +524,13 @@ export function BmwShowroom3D({
                 } else if (entry.kind === "head") {
                   entry.mat.color.setHex(0xffffff)
                   entry.mat.emissive.setHex(0xeef6ff)
-                  if (entry.mat.map) entry.mat.emissiveMap = entry.mat.map
-                  entry.mat.emissiveIntensity = 3.6
+                  entry.mat.emissiveMap = null
+                  entry.mat.emissiveIntensity = 3.2
                 } else if (entry.kind === "brake") {
                   entry.mat.color.setHex(0xdc2626)
                   entry.mat.emissive.setHex(0xdc2626)
-                  if (entry.mat.map) entry.mat.emissiveMap = entry.mat.map
-                  entry.mat.emissiveIntensity = 2.0
+                  entry.mat.emissiveMap = null
+                  entry.mat.emissiveIntensity = 1.6
                 } else if (entry.kind === "screen") {
                   entry.mat.emissive.setHex(0xffffff)
                   entry.mat.emissiveIntensity = 1.4
