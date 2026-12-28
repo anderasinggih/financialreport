@@ -13,9 +13,48 @@ import type { DashboardResponse } from "@/lib/api"
 import { fmtCompact, fmtIDR } from "@/lib/format"
 import { cn } from "cn"
 
-const DREAM_CAR_TARGET = 250_000_000
-const DREAM_CAR_NAME = "BMW F90 2014"
-const SAVING_PLANS = [5_000_000, 10_000_000, 15_000_000, 20_000_000]
+interface DreamGoalDef {
+  id: "bmw" | "iphone"
+  name: string
+  shortLabel: string
+  target: number
+  modelUrl: string
+  mode: "car" | "product"
+  plans: number[]
+  defaultPlan: number
+  lightLabelOn: string
+  lightLabelOff: string
+  tagline: string
+}
+
+const DREAM_GOALS: DreamGoalDef[] = [
+  {
+    id: "bmw",
+    name: "BMW F90 2014",
+    shortLabel: "BMW F90 · 250jt",
+    target: 250_000_000,
+    modelUrl: "/models/2018_bmw_m5_f90.glb",
+    mode: "car",
+    plans: [5_000_000, 10_000_000, 15_000_000, 20_000_000],
+    defaultPlan: 15_000_000,
+    lightLabelOn: "Lights Off",
+    lightLabelOff: "Lights On",
+    tagline: "Cash, zero debt, zero rush — earned with barakah and enjoyed together.",
+  },
+  {
+    id: "iphone",
+    name: "iPhone 18 Pro",
+    shortLabel: "iPhone 18 Pro · 24jt",
+    target: 24_000_000,
+    modelUrl: "/models/apple_iphone_18_pro_black.glb",
+    mode: "product",
+    plans: [2_000_000, 4_000_000, 6_000_000, 8_000_000],
+    defaultPlan: 4_000_000,
+    lightLabelOn: "Screen Dim",
+    lightLabelOff: "Screen On",
+    tagline: "Upgrading clean out of real surplus without touching emergency reserves.",
+  },
+]
 
 function GoalMetricTile({
   id,
@@ -71,10 +110,18 @@ export function GoalsShowcase({
   isDark?: boolean
   keynote?: boolean
 }) {
-  const [monthlyPlan, setMonthlyPlan] = useState<number>(15_000_000)
+  const [goalId, setGoalId] = useState<DreamGoalDef["id"]>("bmw")
+  const [plansByGoal, setPlansByGoal] = useState<Record<string, number>>({
+    bmw: 15_000_000,
+    iphone: 4_000_000,
+  })
   const [hoveredPlanId, setHoveredPlanId] = useState<string | null>(null)
   const [spinning, setSpinning] = useState(true)
   const [lightsOn, setLightsOn] = useState(true)
+
+  const goal = DREAM_GOALS.find((g) => g.id === goalId) || DREAM_GOALS[0]
+  const monthlyPlan = plansByGoal[goal.id] ?? goal.defaultPlan
+  const combinedTotal = DREAM_GOALS.reduce((a, b) => a + b.target, 0)
 
   const metrics = useMemo(() => {
     const annual = buildAnnualEvaluation(data)
@@ -87,9 +134,9 @@ export function GoalsShowcase({
     const currentBase = Math.max(liquidCash, netWorth)
     const progressPct = Math.min(
       100,
-      Number(((currentBase / DREAM_CAR_TARGET) * 100).toFixed(1))
+      Number(((currentBase / goal.target) * 100).toFixed(1))
     )
-    const remaining = Math.max(0, DREAM_CAR_TARGET - currentBase)
+    const remaining = Math.max(0, goal.target - currentBase)
     const activeMonths = annual.months.filter(
       (m) => Number(m.total || 0) > 0 || Number(m.incomeTotal || 0) > 0
     ).length
@@ -105,7 +152,7 @@ export function GoalsShowcase({
       avgMonthlyNet,
       etaMonthsAtPlan,
     }
-  }, [data, monthlyPlan])
+  }, [data, goal.target, monthlyPlan])
 
   const etaHeadline =
     metrics.remaining === 0 ? "Goal Funded" : `${metrics.etaMonthsAtPlan} Months`
@@ -121,10 +168,17 @@ export function GoalsShowcase({
     >
       {/* Full-Viewport Interactive 3D Showroom Background */}
       <div className="absolute inset-0">
-        <BmwShowroom3D isDark={isDark} spinning={spinning} lightsOn={lightsOn} />
+        <BmwShowroom3D
+          key={goal.id}
+          isDark={isDark}
+          modelUrl={goal.modelUrl}
+          mode={goal.mode}
+          spinning={spinning}
+          lightsOn={lightsOn}
+        />
       </div>
 
-      {/* Floating Top HUD (Left Title + Right Live Progress) */}
+      {/* Floating Top HUD (Left Title + Goal Switcher + Right Live Progress) */}
       <div
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-[21px] bg-gradient-to-b from-background/85 via-background/35 to-transparent pb-[34px]",
@@ -133,46 +187,57 @@ export function GoalsShowcase({
             : "px-[8px] pt-[8px] sm:px-[21px] sm:pt-[13px]"
         )}
       >
-        <div className="space-y-[5px]">
-          <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
-            Vision &amp; Manifestation Goal
-          </p>
+        <div className="space-y-[8px]">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-[10px]">
+            <p className="text-[12px] tracking-widest text-muted-foreground uppercase">
+              Vision &amp; Manifestation
+            </p>
+            <ButtonGroup>
+              {DREAM_GOALS.map((g) => (
+                <Button
+                  key={g.id}
+                  variant={goal.id === g.id ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setGoalId(g.id)}
+                >
+                  {g.shortLabel}
+                </Button>
+              ))}
+            </ButtonGroup>
+          </div>
           <h2 className="text-[34px] leading-[34px] font-bold tracking-tight sm:text-[55px] sm:leading-[55px]">
-            {DREAM_CAR_NAME}
+            {goal.name}
           </h2>
           <p className="tabular text-[16px] leading-[24px] font-medium text-muted-foreground sm:text-[21px] sm:leading-[29px]">
             Target Cash Goal ·{" "}
             <span className="font-semibold text-foreground">
-              {fmtIDR(DREAM_CAR_TARGET)} ({fmtCompact(DREAM_CAR_TARGET)})
+              {fmtIDR(goal.target)} ({fmtCompact(goal.target)})
             </span>
           </p>
         </div>
 
-        <div className="w-full max-w-[320px] space-y-[8px]">
+        <div className="w-full max-w-[340px] space-y-[8px]">
           <div className="flex items-baseline justify-between gap-[13px] text-[13px] leading-[21px]">
             <span className="font-semibold text-foreground">
               Live Progress ({metrics.progressPct}%)
             </span>
             <span className="tabular text-muted-foreground">
-              {fmtCompact(metrics.currentBase)} / {fmtCompact(DREAM_CAR_TARGET)}
+              {fmtCompact(metrics.currentBase)} / {fmtCompact(goal.target)}
             </span>
           </div>
           <div className="h-[8px] w-full overflow-hidden rounded-full bg-muted/80">
             <motion.div
+              key={`bar-${goal.id}`}
               initial={{ width: 0 }}
               animate={{ width: `${Math.max(4, metrics.progressPct)}%` }}
-              transition={{ duration: 1.35, delay: 0.2, ease: APPLE_EASE }}
+              transition={{ duration: 1.15, delay: 0.15, ease: APPLE_EASE }}
               className="h-full rounded-full bg-emerald-500"
             />
           </div>
           <p className="tabular text-[12px] text-muted-foreground">
             {metrics.remaining === 0
-              ? "Fully funded — ready whenever the right unit arrives."
-              : `Still ${fmtIDR(metrics.remaining)} away · Pace ${
-                  metrics.avgMonthlyNet > 0
-                    ? `+${fmtCompact(metrics.avgMonthlyNet)}/mo`
-                    : fmtIDR(metrics.avgMonthlyNet)
-                }`}
+              ? `Fully funded · Combined wishlist pool ${fmtCompact(combinedTotal)}`
+              : `Still ${fmtIDR(metrics.remaining)} away · Pool ${fmtCompact(combinedTotal)}`}
           </p>
         </div>
       </div>
@@ -199,7 +264,7 @@ export function GoalsShowcase({
               id="remaining-goal"
               label="Remaining Target"
               value={<RollingIDR value={metrics.remaining} fast />}
-              sub={`Towards ${fmtCompact(DREAM_CAR_TARGET)}`}
+              sub={`Towards ${fmtCompact(goal.target)}`}
             />
             <GoalMetricTile
               id="target-eta"
@@ -228,14 +293,14 @@ export function GoalsShowcase({
             >
               <p className="tabular text-[21px] leading-[28px] font-bold tracking-tight text-foreground sm:text-[26px]">
                 {hoveredPlanId === "current-fund"
-                  ? `${metrics.progressPct}% funded — every surplus rupiah moves us closer to the keys.`
+                  ? `${metrics.progressPct}% funded toward ${goal.name} — every surplus rupiah compounds.`
                   : hoveredPlanId === "remaining-goal"
-                  ? `${fmtIDR(metrics.remaining)} remaining to buy cash cleanly with zero debt.`
+                  ? `${fmtIDR(metrics.remaining)} remaining to buy ${goal.name} cash with zero debt.`
                   : hoveredPlanId === "target-eta"
                   ? metrics.remaining === 0
-                    ? "Target reached — stay patient for a clean unit."
-                    : `Saving ${fmtIDR(monthlyPlan)}/mo reaches 100% in ~${metrics.etaMonthsAtPlan} months.`
-                  : `Consistent monthly surplus protects household peace while funding our dream.`}
+                    ? `${goal.name} target reached — stay selective and peaceful.`
+                    : `Saving ${fmtIDR(monthlyPlan)}/mo reaches ${goal.name} in ~${metrics.etaMonthsAtPlan} months.`
+                  : goal.tagline}
               </p>
             </motion.div>
           ) : (
@@ -251,12 +316,14 @@ export function GoalsShowcase({
                   Monthly Set-Aside
                 </span>
                 <ButtonGroup>
-                  {SAVING_PLANS.map((amt) => (
+                  {goal.plans.map((amt) => (
                     <Button
                       key={amt}
                       variant={monthlyPlan === amt ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setMonthlyPlan(amt)}
+                      onClick={() =>
+                        setPlansByGoal((prev) => ({ ...prev, [goal.id]: amt }))
+                      }
                     >
                       {fmtCompact(amt)}
                     </Button>
@@ -271,7 +338,7 @@ export function GoalsShowcase({
                   onClick={() => setLightsOn((l) => !l)}
                   className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  {lightsOn ? "Lights Off" : "Lights On"}
+                  {lightsOn ? goal.lightLabelOn : goal.lightLabelOff}
                 </button>
                 <button
                   type="button"
